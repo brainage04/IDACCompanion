@@ -22,12 +22,14 @@ import com.brainage04.idaccompanion.ui.IdacApp
 import java.io.IOException
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 
 private const val LOAD_TIMEOUT_MS = 20_000L
@@ -51,7 +53,12 @@ class TypedTextTest {
     @get:Rule
     val compose = createEmptyComposeRule()
 
-    private var activity = Robolectric.buildActivity(OfflineActivity::class.java).setup()
+    private lateinit var activity: ActivityController<OfflineActivity>
+
+    @Before
+    fun open() {
+        activity = Robolectric.buildActivity(OfflineActivity::class.java).setup()
+    }
 
     @After
     fun close() {
