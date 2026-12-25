@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.compose.runtime)
     implementation(libs.compose.ui)
 
+    testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     androidTestImplementation(libs.compose.foundation)
