@@ -1,0 +1,21 @@
+# name|clicks|app args. Window coordinates are for the default 1280x800 window.
+after-rankings-dark||--theme dark --tab rankings
+after-rankings-course-picker|250,144|--theme dark --tab rankings
+after-rankings-english-dark||--theme dark --tab rankings --language en
+after-rankings-japanese-dark||--theme dark --tab rankings --language ja
+after-catalog-course-dark||--theme dark --tab catalog --select course:12
+after-catalog-course-snow-dark||--theme dark --tab catalog --select course:48
+after-catalog-course-light||--theme light --tab catalog --select course:100
+after-catalog-car-dark||--theme dark --tab catalog --select car:0
+after-garage-dark||--theme dark --tab garage
+after-garage-unlocks-dark|360,174|--theme dark --tab garage
+after-rankings-akina-snow-light||--theme light --tab rankings --course 48
+after-rankings-car-class-dark||--theme dark --tab rankings --car 0 --class DH
+after-rankings-car-picker-dark|250,512|--theme dark --tab rankings
+after-events-dark||--theme dark --tab rankings --events
+after-catalog-search-dark||--theme dark --tab catalog --query takumi --select car:0
+after-garage-add-time-dark|1190,234|--theme dark --tab garage
+after-garage-cars-dark|255,174|--theme dark --tab garage
+after-zoom-125-dark||--theme dark --tab catalog --select course:12 --zoom 1.25
+after-settings-dark|1250,28|--theme dark --tab rankings
+wm-after-window-icon||--theme dark --tab rankings

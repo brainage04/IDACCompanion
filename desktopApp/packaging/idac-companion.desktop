@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=IDAC Companion
+GenericName=Initial D The Arcade companion
+Comment=Rankings, catalog and garage for Initial D The Arcade
+Exec="@EXEC@"
+Icon=idac-companion
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=IDACCompanion

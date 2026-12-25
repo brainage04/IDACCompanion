@@ -1,0 +1,71 @@
+name: Parity
+
+# Renders the parity scenes on every desktop OS and on the iOS simulator, then compares them with the Linux run.
+# Runs by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-ci
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 25 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Render scenes
+        shell: bash
+        run: ./gradlew --console=plain :shared:parityDesktop -Pparity.out="$PWD/parity-out" -Pparity.platform=${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parity-${{ matrix.platform }}
+          path: parity-out/${{ matrix.platform }}
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 25 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Render scenes in the iOS simulator
+        run: ./gradlew --console=plain :shared:iosSimulatorArm64Test -Pparity.out="$PWD/parity-out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parity-ios
+          path: parity-out/ios
+
+  compare:
+    needs: [desktop, ios]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 25 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: parity-*
+          path: parity-out
+      - name: Name each folder after its platform
+        run: |
+          cd parity-out
+          for d in parity-*; do mv "$d" "${d#parity-}"; done
+      - run: java parity/Compare.java parity-out --ref linux-ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parity-report
+          path: parity-out/report

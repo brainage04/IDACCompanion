@@ -1,0 +1,10 @@
+build/
+.gradle/
+.kotlin/
+.idea/
+local.properties
+.signing/
+*.apk
+shots/
+__pycache__/
+parity-out*/
