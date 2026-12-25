@@ -3,10 +3,13 @@ package com.brainage04.idaccompanion.app
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.brainage04.idaccompanion.catalog.CatalogFilter
+import kotlinx.serialization.Serializable
 
 enum class GarageSection(val label: String) { Times("Times"), Cars("Cars"), Unlocks("Unlocks") }
 
 /** Everything in the time attack and event filters that moves the browser-style history. */
+@Serializable
 data class RankingsNav(
     val mode: RankingMode,
     val courseId: Int?,
@@ -20,12 +23,17 @@ data class RankingsNav(
 )
 
 /** One stop in the history: the tab, the open catalog entry (`kind ordinal:id`), the rankings filters and the garage section. */
+@Serializable
 data class NavState(
     val tab: Tab,
     val catalogEntry: String?,
     val rankings: RankingsNav,
     val garageSection: GarageSection,
 )
+
+/** What Android keeps of the screen while the app is closed in the background. */
+@Serializable
+data class SavedScreen(val stop: NavState, val catalogFilter: CatalogFilter, val rankingsSearch: String)
 
 /**
  * Browser-style history. [push] drops everything forward of the current stop, like a browser does after a new click.

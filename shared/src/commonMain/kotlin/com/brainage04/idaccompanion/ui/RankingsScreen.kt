@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -36,7 +37,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -70,6 +73,8 @@ private val WHITESPACE = Regex("\\s+")
 fun RankingsScreen(app: AppController, wide: Boolean, modifier: Modifier = Modifier) {
     val r = app.rankings
     LaunchedEffect(r.loadKey) { r.load() }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf<RankingFilter?>(null) }
     Column(modifier.fillMaxSize()) {
         ScreenHeader("Rankings") {
             IconButton(onClick = r::reload, modifier = Modifier.uiTag("reload")) { Icon(Icons.Filled.Refresh, contentDescription = "Reload leaderboard") }
@@ -80,18 +85,17 @@ fun RankingsScreen(app: AppController, wide: Boolean, modifier: Modifier = Modif
             is Loadable.Ready -> if (wide) {
                 Row(Modifier.fillMaxSize()) {
                     Column(Modifier.width(FILTER_PANEL_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = Space.gutter, end = Space.gutter, bottom = Space.gutter)) {
-                        RankingFilters(r, const.value, app.glossary)
+                        RankingFilters(r, const.value, app.glossary, onPick = { picking = it })
                     }
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     RankingResults(app, Modifier.weight(1f))
                 }
             } else {
-                var expanded by remember { mutableStateOf(false) }
                 Column(Modifier.fillMaxSize()) {
                     FilterSummary(r, const.value, app.glossary, expanded, onToggle = { expanded = !expanded })
                     if (expanded) {
                         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter).padding(bottom = Space.gap)) {
-                            RankingFilters(r, const.value, app.glossary)
+                            RankingFilters(r, const.value, app.glossary, onPick = { picking = it })
                         }
                     }
                     RankingResults(app, Modifier.weight(1f))
@@ -99,7 +103,12 @@ fun RankingsScreen(app: AppController, wide: Boolean, modifier: Modifier = Modif
             }
         }
     }
+    (r.const as? Loadable.Ready)?.value?.let { data ->
+        picking?.let { filter -> RankingPicker(filter, r, data, app.glossary, onDismiss = { picking = null }) }
+    }
 }
+
+private enum class RankingFilter { Course, Area, Car, Season, Event }
 
 private fun cleanName(name: String): String = name.trim().replace(WHITESPACE, " ")
 
@@ -129,8 +138,7 @@ private fun FilterSummary(r: RankingsController, data: ConstData, glossary: Glos
 }
 
 @Composable
-private fun RankingFilters(r: RankingsController, data: ConstData, glossary: Glossary) {
-    var picker by remember { mutableStateOf<Picker?>(null) }
+private fun RankingFilters(r: RankingsController, data: ConstData, glossary: Glossary, onPick: (RankingFilter) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             RankingMode.entries.forEachIndexed { index, mode ->
@@ -142,24 +150,44 @@ private fun RankingFilters(r: RankingsController, data: ConstData, glossary: Glo
                 ) { Text(mode.label) }
             }
         }
-        if (r.mode == RankingMode.TimeAttack) TimeAttackFilters(r, data, glossary) { picker = it } else EventFilters(r, data, glossary) { picker = it }
-    }
-    picker?.let { open ->
-        PickerDialog(open.title, open.items, open.selected, onPick = { open.onPick(it); picker = null }, onDismiss = { picker = null })
+        if (r.mode == RankingMode.TimeAttack) TimeAttackFilters(r, data, glossary, onPick) else EventFilters(r, data, glossary, onPick)
     }
 }
 
-private class Picker(val title: String, val items: List<PickerItem>, val selected: Any?, val onPick: (Any) -> Unit)
+@Composable
+private fun RankingPicker(filter: RankingFilter, r: RankingsController, data: ConstData, glossary: Glossary, onDismiss: () -> Unit) {
+    val language = LocalDisplayLanguage.current
+    val (items, selected) = when (filter) {
+        RankingFilter.Course ->
+            data.locations.map { PickerItem(it.jp, glossary.location(it.jp).render(language)) } to r.courseId?.let(data::route)?.first?.jp
+        RankingFilter.Area ->
+            listOf(PickerItem(ALL_KEY, "All areas")) + data.areas.map { PickerItem(it.id, glossary.area(it.name).render(language)) } to (r.areaId ?: ALL_KEY)
+        RankingFilter.Car ->
+            listOf(PickerItem(ALL_KEY, "All cars")) + data.cars.map { PickerItem(it.id, cleanName(it.name), it.maker) } to (r.carId ?: ALL_KEY)
+        RankingFilter.Season -> data.seasons.map { PickerItem(it.id, "Season ${it.id}", it.label) } to r.seasonId
+        RankingFilter.Event ->
+            data.events(r.seasonId ?: return).filter { it.type == r.eventType }
+                .map { PickerItem(it.id, it.name, glossary.eventType(it.type).render(language)) } to r.eventId
+    }
+    PickerDialog(filter.name, items, selected, onPick = { key ->
+        when (filter) {
+            RankingFilter.Course -> r.selectLocation(key as String)
+            RankingFilter.Area -> r.selectArea((key as Int).takeIf { it != ALL_KEY })
+            RankingFilter.Car -> r.selectCar((key as Int).takeIf { it != ALL_KEY })
+            RankingFilter.Season -> r.selectSeason(key as Int)
+            RankingFilter.Event -> r.selectEvent(key as Int)
+        }
+        onDismiss()
+    }, onDismiss = onDismiss)
+}
 
 @Composable
-private fun TimeAttackFilters(r: RankingsController, data: ConstData, glossary: Glossary, open: (Picker) -> Unit) {
+private fun TimeAttackFilters(r: RankingsController, data: ConstData, glossary: Glossary, onPick: (RankingFilter) -> Unit) {
     val route = r.courseId?.let(data::route) ?: return
     val (location, current) = route
     val language = LocalDisplayLanguage.current
     Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-        PickerField("Course", glossary.location(location.jp).render(language), onClick = {
-            open(Picker("Course", data.locations.map { PickerItem(it.jp, glossary.location(it.jp).render(language)) }, location.jp) { r.selectLocation(it as String) })
-        })
+        PickerField("Course", glossary.location(location.jp).render(language), onClick = { onPick(RankingFilter.Course) })
         if (location.weathers.size > 1) {
             Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
                 SectionLabel("Weather")
@@ -178,14 +206,12 @@ private fun TimeAttackFilters(r: RankingsController, data: ConstData, glossary: 
                 key = { it.name.direction },
             )
         }
-        PickerField("Area", r.areaId?.let { id -> data.areas.firstOrNull { it.id == id }?.let { glossary.area(it.name).render(language) } } ?: "All areas", onClick = {
-            val items = listOf(PickerItem(ALL_KEY, "All areas")) + data.areas.map { PickerItem(it.id, glossary.area(it.name).render(language)) }
-            open(Picker("Area", items, r.areaId ?: ALL_KEY) { r.selectArea((it as Int).takeIf { id -> id != ALL_KEY }) })
-        })
-        PickerField("Car", r.carId?.let { data.car(it)?.name }?.let(::cleanName) ?: "All cars", onClick = {
-            val items = listOf(PickerItem(ALL_KEY, "All cars")) + data.cars.map { PickerItem(it.id, cleanName(it.name), it.maker) }
-            open(Picker("Car", items, r.carId ?: ALL_KEY) { r.selectCar((it as Int).takeIf { id -> id != ALL_KEY }) })
-        })
+        PickerField(
+            "Area",
+            r.areaId?.let { id -> data.areas.firstOrNull { it.id == id }?.let { glossary.area(it.name).render(language) } } ?: "All areas",
+            onClick = { onPick(RankingFilter.Area) },
+        )
+        PickerField("Car", r.carId?.let { data.car(it)?.name }?.let(::cleanName) ?: "All cars", onClick = { onPick(RankingFilter.Car) })
         Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
             SectionLabel("Class")
             val available = r.carId?.let { id -> data.stylesOf(id).map { it.routeClass } }
@@ -202,13 +228,11 @@ private fun TimeAttackFilters(r: RankingsController, data: ConstData, glossary: 
 }
 
 @Composable
-private fun EventFilters(r: RankingsController, data: ConstData, glossary: Glossary, open: (Picker) -> Unit) {
+private fun EventFilters(r: RankingsController, data: ConstData, glossary: Glossary, onPick: (RankingFilter) -> Unit) {
     val season = r.seasonId ?: return
     val language = LocalDisplayLanguage.current
     Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-        PickerField("Season", "Season $season", onClick = {
-            open(Picker("Season", data.seasons.map { PickerItem(it.id, "Season ${it.id}", it.label) }, season) { r.selectSeason(it as Int) })
-        })
+        PickerField("Season", "Season $season", onClick = { onPick(RankingFilter.Season) })
         val types = data.eventTypes(season)
         if (types.size > 1) {
             Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
@@ -218,17 +242,17 @@ private fun EventFilters(r: RankingsController, data: ConstData, glossary: Gloss
         }
         val events = data.events(season).filter { it.type == r.eventType }
         val current = events.firstOrNull { it.id == r.eventId }
-        PickerField("Event", current?.name ?: "No events this season", enabled = events.isNotEmpty(), onClick = {
-            open(Picker("Event", events.map { PickerItem(it.id, it.name, glossary.eventType(it.type).render(language)) }, r.eventId) { r.selectEvent(it as Int) })
-        })
+        PickerField("Event", current?.name ?: "No events this season", onClick = { onPick(RankingFilter.Event) }, enabled = events.isNotEmpty())
     }
 }
 
 @Composable
 private fun RankingResults(app: AppController, modifier: Modifier) {
     val r = app.rankings
+    val search = rememberTextFieldState(r.search)
+    LaunchedEffect(search, r) { snapshotFlow { search.text.toString() }.collect { r.search = it } }
     Column(modifier.fillMaxSize()) {
-        SearchField(r.search, { r.search = it }, "Player, shop or car", Modifier.padding(horizontal = Space.gutter).padding(bottom = Space.tight))
+        SearchField(search, "Player, shop or car", Modifier.padding(horizontal = Space.gutter).padding(bottom = Space.tight))
         RefreshBar(r.loader.refreshing)
         r.loader.refreshFailure?.let { RefreshFailure(it) }
         when (val board = r.board) {

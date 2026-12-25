@@ -58,6 +58,7 @@ class AppController(
     settingsStore: TextStore,
     val images: ImageRepository,
     options: LaunchOptions,
+    saved: SavedScreen? = null,
 ) {
     var tab by mutableStateOf(options.tab ?: Tab.Rankings)
     val settings = SettingsController(scope, settingsStore)
@@ -81,6 +82,11 @@ class AppController(
         settings.start(options.language, options.zoom)
         rankings.start(options)
         garage.start()
+        saved?.let {
+            restore(it.stop)
+            catalogScreen.filter = it.catalogFilter
+            rankings.search = it.rankingsSearch
+        }
         val first = navState()
         if (first.tab == Tab.Catalog && first.catalogEntry != null) history.push(first.copy(catalogEntry = null))
         history.push(first)
@@ -91,6 +97,8 @@ class AppController(
             }
         }
     }
+
+    fun save() = SavedScreen(navState(), catalogScreen.filter, rankings.search)
 
     private fun navState() = NavState(tab, catalogScreen.selected?.key, rankings.navState(), garage.section)
 

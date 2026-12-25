@@ -31,6 +31,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -45,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.brainage04.idaccompanion.app.AppController
 import com.brainage04.idaccompanion.app.LaunchOptions
+import com.brainage04.idaccompanion.app.SavedScreen
 import com.brainage04.idaccompanion.app.Tab
 import com.brainage04.idaccompanion.catalog.Catalog
 import com.brainage04.idaccompanion.domain.Glossary
@@ -57,6 +60,7 @@ import com.brainage04.idaccompanion.platform.platformFetcher
 import com.brainage04.idaccompanion.resources.Res
 import com.brainage04.idaccompanion.sega.ImageRepository
 import com.brainage04.idaccompanion.sega.SegaApi
+import kotlinx.serialization.json.Json
 
 /** Width from which the navigation moves to a rail and screens use two panes. */
 private val WIDE_BREAKPOINT = 720.dp
@@ -104,7 +108,7 @@ fun IdacApp(environment: AppEnvironment, onFullyDrawn: () -> Unit = {}, onContro
 @Composable
 private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -> Unit, onController: (AppController) -> Unit) {
     val scope = rememberCoroutineScope()
-    val app = remember(assets) {
+    val create = { saved: SavedScreen? ->
         val cache = fileBlobStore("${environment.dataDirectory}/$CACHE_FOLDER")
         val fetcher = environment.fetcher ?: platformFetcher()
         AppController(
@@ -116,8 +120,14 @@ private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -
             settingsStore = fileTextStore(environment.dataDirectory, SETTINGS_FILE),
             images = ImageRepository(fetcher, cache),
             options = environment.options,
+            saved = saved,
         )
     }
+    val saver = Saver<AppController, String>(
+        save = { Json.encodeToString(SavedScreen.serializer(), it.save()) },
+        restore = { create(Json.decodeFromString(SavedScreen.serializer(), it)) },
+    )
+    val app = rememberSaveable(assets, saver = saver) { create(null) }
     LaunchedEffect(app) { onController(app) }
     if (!app.settings.loaded) return
     LaunchedEffect(app) { onFullyDrawn() }
@@ -142,8 +152,9 @@ private fun Shell(app: AppController, zoomEnabled: Boolean) {
     BackHandler(enabled = app.canGoBack) { app.goBack() }
     BoxWithConstraints(Modifier.fillMaxSize().appShortcuts(app, zoomEnabled, focus).windowInsetsPadding(WindowInsets.statusBars).imePadding()) {
         val wide = maxWidth >= WIDE_BREAKPOINT
-        if (wide) {
-            Row(Modifier.fillMaxSize()) {
+        // Android finds saved state by its place in the tree, so a rotation must not move the screens to another branch.
+        Row(Modifier.fillMaxSize()) {
+            if (wide) {
                 NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Tab.entries.forEach { tab ->
                         NavigationRailItem(
@@ -156,20 +167,20 @@ private fun Shell(app: AppController, zoomEnabled: Boolean) {
                     }
                 }
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Screens(app, wide = true, Modifier.weight(1f))
             }
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                Screens(app, wide = false, Modifier.weight(1f))
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Tab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = app.tab == tab,
-                            onClick = { app.tab = tab },
-                            icon = { Icon(tab.icon(), contentDescription = null) },
-                            label = { Text(tab.label) },
-                            modifier = Modifier.uiTag("tab", tab.name),
-                        )
+            Column(Modifier.weight(1f)) {
+                Screens(app, wide, Modifier.weight(1f))
+                if (!wide) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Tab.entries.forEach { tab ->
+                            NavigationBarItem(
+                                selected = app.tab == tab,
+                                onClick = { app.tab = tab },
+                                icon = { Icon(tab.icon(), contentDescription = null) },
+                                label = { Text(tab.label) },
+                                modifier = Modifier.uiTag("tab", tab.name),
+                            )
+                        }
                     }
                 }
             }

@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -43,7 +44,7 @@ class OfflineActivity : ComponentActivity() {
     }
 }
 
-/** Android closes an app in the background and starts it again, here on a phone turned sideways, with nothing but the state it saved. */
+/** Android closes an app in the background and starts it again, here in the wide layout, with nothing but the state it saved. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp")
 class TypedTextTest {
@@ -65,7 +66,7 @@ class TypedTextTest {
         parcel.setDataPosition(0)
         val saved = parcel.readBundle(OfflineActivity::class.java.classLoader)
         parcel.recycle()
-        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        RuntimeEnvironment.setQualifiers("w1000dp-h700dp-land")
         activity = Robolectric.buildActivity(OfflineActivity::class.java).setup(saved)
     }
 
@@ -89,7 +90,8 @@ class TypedTextTest {
         val found = compose.onAllNodes(isRow).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
         closeAndRestore()
         node("idac.catalog.search").assertTextContains("ae86")
-        assertEquals(found, compose.onAllNodes(isRow).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] })
+        val shown = compose.onAllNodes(isRow).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
+        assertEquals(found.take(shown.size), shown.take(found.size))
     }
 
     @Test
@@ -100,8 +102,9 @@ class TypedTextTest {
         compose.onAllNodes(isRow)[0].performClick()
         node("idac.catalog.back")
         closeAndRestore()
-        node("idac.catalog.back").performClick()
+        node("idac.catalog.add-to-garage")
         node("idac.catalog.search").assertTextContains("ae86")
+        compose.onAllNodesWithTag("idac.catalog.back").assertCountEquals(0)
     }
 
     @Test

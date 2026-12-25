@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -44,10 +45,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +79,7 @@ import com.brainage04.idaccompanion.garage.PersonalBest
 import com.brainage04.idaccompanion.garage.Profile
 import com.brainage04.idaccompanion.garage.UnlockCategory
 import com.brainage04.idaccompanion.sega.SegaImages
+import kotlinx.coroutines.flow.drop
 
 /** Window width from which the Garage lays its cards out in columns under a full-width header. */
 private val ROOMY_MIN_WIDTH = 840.dp
@@ -103,6 +108,7 @@ private class GarageLayout(val roomy: Boolean) {
 @Composable
 fun GarageScreen(app: AppController, wide: Boolean, modifier: Modifier = Modifier) {
     val g = app.garage
+    var isEditingProfile by rememberSaveable { mutableStateOf(false) }
     val totals = remember(app.catalog) { UnlockTotals.of(app.catalog.entries.filter { it.kind == EntryKind.Car }) }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val layout = GarageLayout(roomy = maxWidth >= ROOMY_MIN_WIDTH)
@@ -120,14 +126,14 @@ fun GarageScreen(app: AppController, wide: Boolean, modifier: Modifier = Modifie
                 }
                 if (layout.roomy) {
                     Row(Modifier.padding(horizontal = Space.gutter).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
-                        ProfileCard(g, Modifier.weight(PROFILE_WEIGHT).fillMaxHeight())
+                        ProfileCard(g, { isEditingProfile = true }, Modifier.weight(PROFILE_WEIGHT).fillMaxHeight())
                         StatTile("Best times", "${g.garage.bests.size}", Modifier.weight(1f))
                         StatTile("Cars", "${g.garage.cars.size}", Modifier.weight(1f))
                         StatTile("Car styles", "${g.garage.unlockedStyles.size} / ${totals.styles}", Modifier.weight(1f))
                         StatTile("Paint colors", "${g.garage.unlockedColors.size} / ${totals.colors}", Modifier.weight(1f))
                     }
                 } else {
-                    ProfileCard(g, Modifier.padding(horizontal = Space.gutter))
+                    ProfileCard(g, { isEditingProfile = true }, Modifier.padding(horizontal = Space.gutter))
                 }
                 SingleChoiceSegmentedButtonRow(Modifier.then(if (layout.roomy) Modifier.padding(start = Space.gutter).widthIn(max = SEGMENTS_MAX_WIDTH) else Modifier.fillMaxWidth().padding(horizontal = Space.gutter))) {
                     GarageSection.entries.forEachIndexed { index, entry ->
@@ -149,6 +155,7 @@ fun GarageScreen(app: AppController, wide: Boolean, modifier: Modifier = Modifie
             }
         }
     }
+    if (isEditingProfile) ProfileDialog(g, onDismiss = { isEditingProfile = false })
 }
 
 private const val PROFILE_WEIGHT = 1.6f
@@ -165,8 +172,7 @@ private fun StatTile(label: String, value: String, modifier: Modifier) {
 }
 
 @Composable
-private fun ProfileCard(g: GarageController, modifier: Modifier) {
-    var editing by remember { mutableStateOf(false) }
+private fun ProfileCard(g: GarageController, onEdit: () -> Unit, modifier: Modifier) {
     val profile = g.garage.profile
     Panel(modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = Space.gutter, top = Space.tight, bottom = Space.tight, end = Space.tight), verticalAlignment = Alignment.CenterVertically) {
@@ -174,16 +180,18 @@ private fun ProfileCard(g: GarageController, modifier: Modifier) {
                 Text(profile.playerName.ifBlank { "Player name not set" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(profile.cardNote.ifBlank { "No Aime card note" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            TextButton(onClick = { editing = true }, enabled = g.problem == null, modifier = Modifier.uiTag("edit-profile")) { Text("Edit") }
+            TextButton(onClick = onEdit, enabled = g.problem == null, modifier = Modifier.uiTag("edit-profile")) { Text("Edit") }
         }
     }
-    if (editing) {
-        var name by remember { mutableStateOf(profile.playerName) }
-        var note by remember { mutableStateOf(profile.cardNote) }
-        FormDialog("Profile", "Save", onConfirm = { g.setProfile(Profile(name.trim(), note.trim())); editing = false }, onDismiss = { editing = false }) {
-            TextInput(name, { name = it }, "Player name")
-            TextInput(note, { note = it }, "Aime card note")
-        }
+}
+
+@Composable
+private fun ProfileDialog(g: GarageController, onDismiss: () -> Unit) {
+    val name = rememberTextFieldState(g.garage.profile.playerName)
+    val note = rememberTextFieldState(g.garage.profile.cardNote)
+    FormDialog("Profile", "Save", onConfirm = { g.setProfile(Profile(name.text.trim().toString(), note.text.trim().toString())); onDismiss() }, onDismiss = onDismiss) {
+        TextInput(name, "Player name")
+        TextInput(note, "Aime card note")
     }
 }
 
@@ -203,7 +211,7 @@ private val GRID_PADDING = PaddingValues(start = Space.gutter, end = Space.gutte
 @Composable
 private fun CarsSection(app: AppController, layout: GarageLayout) {
     val g = app.garage
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     LazyVerticalGrid(layout.columns, Modifier.fillMaxSize(), contentPadding = GRID_PADDING, horizontalArrangement = Arrangement.spacedBy(Space.tight), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
         fullWidth("bar") { SectionBar("${g.garage.cars.size} ${if (g.garage.cars.size == 1) "car" else "cars"}", "Add car", { adding = true }, g.problem == null) }
         if (g.garage.cars.isEmpty()) {
@@ -247,7 +255,7 @@ private fun GarageCarCard(app: AppController, car: GarageCar, modifier: Modifier
 @Composable
 private fun TimesSection(app: AppController, layout: GarageLayout) {
     val g = app.garage
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     LazyVerticalGrid(layout.columns, Modifier.fillMaxSize(), contentPadding = GRID_PADDING, horizontalArrangement = Arrangement.spacedBy(Space.tight), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
         fullWidth("bar") { SectionBar("${g.garage.bests.size} ${if (g.garage.bests.size == 1) "time" else "times"}", "Add time", { adding = true }, g.problem == null) }
         if (g.garage.bests.isEmpty()) {
@@ -336,7 +344,7 @@ private fun GapRow(label: String, boardTime: String, gap: String, faster: Boolea
 @Composable
 private fun UnlocksSection(app: AppController, layout: GarageLayout, totals: UnlockTotals) {
     val g = app.garage
-    var group by remember { mutableStateOf(UnlockGroup.Styles) }
+    var group by rememberSaveable { mutableStateOf(UnlockGroup.Styles) }
     val styles = g.garage.unlockedStyles.size
     val colors = g.garage.unlockedColors.size
     val header: @Composable () -> Unit = {
@@ -434,7 +442,7 @@ private fun ColorChecklist(app: AppController, layout: GarageLayout, header: @Co
 @Composable
 private fun CustomChecklist(app: AppController, layout: GarageLayout, header: @Composable () -> Unit) {
     val g = app.garage
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     LazyVerticalGrid(layout.columns, Modifier.fillMaxSize(), contentPadding = GRID_PADDING, horizontalArrangement = Arrangement.spacedBy(Space.tight), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
         fullWidth("header") { header() }
         fullWidth("bar") { SectionBar("${g.garage.customUnlocks.count { it.done }} of ${g.garage.customUnlocks.size} done", "Add item", { adding = true }, g.problem == null) }
@@ -456,11 +464,11 @@ private fun CustomChecklist(app: AppController, layout: GarageLayout, header: @C
         }
     }
     if (adding) {
-        var category by remember { mutableStateOf(UnlockCategory.Avatar) }
-        var title by remember { mutableStateOf("") }
-        FormDialog("New unlock", "Add", enabled = title.isNotBlank(), onConfirm = { g.addCustomUnlock(category, title); adding = false }, onDismiss = { adding = false }) {
+        var category by rememberSaveable { mutableStateOf(UnlockCategory.Avatar) }
+        val title = rememberTextFieldState()
+        FormDialog("New unlock", "Add", enabled = title.text.isNotBlank(), onConfirm = { g.addCustomUnlock(category, title.text.toString()); adding = false }, onDismiss = { adding = false }) {
             ChipRow(UnlockCategory.entries, category, UnlockCategory::label, { category = it })
-            TextInput(title, { title = it }, "Name")
+            TextInput(title, "Name")
         }
     }
 }
@@ -469,22 +477,24 @@ private fun CustomChecklist(app: AppController, layout: GarageLayout, header: @C
 internal fun AddCarDialog(app: AppController, prefill: CatalogEntry?, onDismiss: () -> Unit) {
     val language = LocalDisplayLanguage.current
     val cars = remember(app.catalog) { app.catalog.entries.filter { it.kind == EntryKind.Car } }
-    var car by remember { mutableStateOf(prefill ?: cars.first()) }
-    var styleClass by remember { mutableStateOf(car.classCodes.first()) }
-    var nickname by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
-    var picking by remember { mutableStateOf(false) }
-    FormDialog("Add car", "Add", onConfirm = { app.garage.addCar(car.id, styleClass, nickname, notes); onDismiss() }, onDismiss = onDismiss) {
+    var carId by rememberSaveable { mutableStateOf((prefill ?: cars.first()).id) }
+    val car = cars.find { it.id == carId } ?: cars.first()
+    var styleClass by rememberSaveable { mutableStateOf(car.classCodes.first()) }
+    val nickname = rememberTextFieldState()
+    val notes = rememberTextFieldState()
+    var picking by rememberSaveable { mutableStateOf(false) }
+    FormDialog("Add car", "Add", onConfirm = { app.garage.addCar(car.id, styleClass, nickname.text.toString(), notes.text.toString()); onDismiss() }, onDismiss = onDismiss) {
         PickerField("Car", car.title, onClick = { picking = true })
         SectionLabel("Class")
         ChipRow(car.classCodes, styleClass, { it }, { styleClass = it })
-        TextInput(nickname, { nickname = it }, "Nickname (optional)")
-        TextInput(notes, { notes = it }, "Notes (optional)", singleLine = false)
+        TextInput(nickname, "Nickname (optional)")
+        TextInput(notes, "Notes (optional)", singleLine = false)
     }
     if (picking) {
         PickerDialog("Car", cars.map { PickerItem(it.id, it.title, app.glossary.maker(it).render(language)) }, car.id, onPick = { id ->
-            car = cars.first { it.id == id }
-            if (styleClass !in car.classCodes) styleClass = car.classCodes.first()
+            val picked = cars.first { it.id == id }
+            carId = picked.id
+            if (styleClass !in picked.classCodes) styleClass = picked.classCodes.first()
             picking = false
         }, onDismiss = { picking = false })
     }
@@ -495,32 +505,36 @@ private fun AddTimeDialog(app: AppController, onDismiss: () -> Unit) {
     val language = LocalDisplayLanguage.current
     val courses = remember(app.catalog) { app.catalog.entries.filter { it.kind == EntryKind.Course } }
     val cars = remember(app.catalog) { app.catalog.entries.filter { it.kind == EntryKind.Car } }
-    var course by remember { mutableStateOf(courses.first()) }
-    var car by remember { mutableStateOf<CatalogEntry?>(null) }
-    var styleClass by remember { mutableStateOf<String?>(null) }
-    var time by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var picking by remember { mutableStateOf<String?>(null) }
+    var courseId by rememberSaveable { mutableStateOf(courses.first().id) }
+    val course = courses.find { it.id == courseId } ?: courses.first()
+    var carId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val car = cars.find { it.id == carId }
+    var styleClass by rememberSaveable { mutableStateOf<String?>(null) }
+    val time = rememberTextFieldState()
+    val note = rememberTextFieldState()
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(time) { snapshotFlow { time.text.toString() }.drop(1).collect { error = null } }
     FormDialog("Add time", "Save", onConfirm = {
         val styleId = car?.let { styleIdOf(it.id, styleClass ?: it.classCodes.first()) }
-        error = app.garage.addBest(course.id, styleId, time, note)
+        error = app.garage.addBest(course.id, styleId, time.text.toString(), note.text.toString())
         if (error == null) onDismiss()
     }, onDismiss = onDismiss) {
         PickerField("Course", app.glossary.title(course).text(), onClick = { picking = "course" })
         PickerField("Car", car?.title ?: "Any car", onClick = { picking = "car" })
         car?.let { chosen -> ChipRow(chosen.classCodes, styleClass ?: chosen.classCodes.first(), { it }, { styleClass = it }) }
-        TextInput(time, { time = it; error = null }, "Time (m:ss.mmm)", isError = error != null, supporting = error)
-        TextInput(note, { note = it }, "Note (optional)")
+        TextInput(time, "Time (m:ss.mmm)", isError = error != null, supporting = error)
+        TextInput(note, "Note (optional)")
     }
     when (picking) {
         "course" -> PickerDialog("Course", courses.map { PickerItem(it.id, app.glossary.title(it).render(language)) }, course.id, onPick = { id ->
-            course = courses.first { it.id == id }
+            courseId = id as Int
             picking = null
         }, onDismiss = { picking = null })
         "car" -> PickerDialog("Car", listOf(PickerItem(ANY_CAR, "Any car")) + cars.map { PickerItem(it.id, it.title, app.glossary.maker(it).render(language)) }, car?.id ?: ANY_CAR, onPick = { id ->
-            car = cars.firstOrNull { it.id == id }
-            styleClass = car?.classCodes?.first()
+            val picked = cars.find { it.id == id }
+            carId = picked?.id
+            styleClass = picked?.classCodes?.first()
             picking = null
         }, onDismiss = { picking = null })
     }
