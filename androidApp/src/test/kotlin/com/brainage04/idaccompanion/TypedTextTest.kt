@@ -82,6 +82,11 @@ class TypedTextTest {
         return compose.onNodeWithTag(tag)
     }
 
+    private fun rows(): List<String> {
+        compose.waitUntil(LOAD_TIMEOUT_MS) { compose.onAllNodes(isRow).fetchSemanticsNodes().isNotEmpty() }
+        return compose.onAllNodes(isRow).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
+    }
+
     private fun keeps(tag: String, text: String) {
         node(tag).performTextInput(text)
         closeAndRestore()
@@ -94,10 +99,10 @@ class TypedTextTest {
         node("idac.catalog.search").performTextInput("ae86")
         node("idac.catalog.chip.cars").performClick()
         compose.waitForIdle()
-        val found = compose.onAllNodes(isRow).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
+        val found = rows()
         closeAndRestore()
         node("idac.catalog.search").assertTextContains("ae86")
-        val shown = compose.onAllNodes(isRow).fetchSemanticsNodes().map { it.config[SemanticsProperties.TestTag] }
+        val shown = rows()
         assertEquals(found.take(shown.size), shown.take(found.size))
     }
 
