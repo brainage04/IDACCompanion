@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -43,7 +44,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -122,27 +125,17 @@ private fun CatalogEntry.courseKey(): Int = SegaImages.courseKey(id, number(IntK
 
 @Composable
 fun CatalogScreen(app: AppController, wide: Boolean, modifier: Modifier = Modifier) {
-    val c = app.catalogScreen
+    val selected = app.catalogScreen.selected
+    val showsList = wide || selected == null
     Column(modifier.fillMaxSize()) {
-        if (wide) {
-            ScreenHeader("Catalog")
-            Row(Modifier.fillMaxSize()) {
-                CatalogList(app, Modifier.width(LIST_PANE_WIDTH).fillMaxHeight())
-                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                val selected = c.selected
-                if (selected == null) {
-                    EmptyState("Select a course, car or track", Modifier.weight(1f))
-                } else {
-                    CatalogDetail(app, selected, wide = true, Modifier.weight(1f))
-                }
-            }
-        } else {
-            val selected = c.selected
-            if (selected == null) {
-                ScreenHeader("Catalog")
-                CatalogList(app, Modifier.fillMaxSize())
-            } else {
-                CatalogDetail(app, selected, wide = false, Modifier.fillMaxSize())
+        if (showsList) ScreenHeader("Catalog")
+        Row(Modifier.fillMaxSize()) {
+            if (showsList) CatalogList(app, if (wide) Modifier.width(LIST_PANE_WIDTH).fillMaxHeight() else Modifier.fillMaxSize())
+            if (wide) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (selected != null) {
+                CatalogDetail(app, selected, wide, Modifier.weight(1f))
+            } else if (wide) {
+                EmptyState("Select a course, car or track", Modifier.weight(1f))
             }
         }
     }
@@ -151,12 +144,14 @@ fun CatalogScreen(app: AppController, wide: Boolean, modifier: Modifier = Modifi
 @Composable
 private fun CatalogList(app: AppController, modifier: Modifier) {
     val c = app.catalogScreen
-    var makerPicker by remember { mutableStateOf(false) }
+    val search = rememberTextFieldState(c.filter.text)
+    LaunchedEffect(search, c) { snapshotFlow { search.text.toString() }.collect { c.filter = c.filter.copy(text = it) } }
+    var makerPicker by rememberSaveable { mutableStateOf(false) }
     val results = c.results
     val language = LocalDisplayLanguage.current
     Column(modifier) {
         Column(Modifier.padding(horizontal = Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-            SearchField(c.filter.text, { c.filter = c.filter.copy(text = it) }, "Search courses, cars, names")
+            SearchField(search, "Search courses, cars, names")
             ChipRow(
                 listOf(null) + EntryKind.entries,
                 c.filter.kind,
@@ -493,7 +488,7 @@ private val INLINE_LOADING_HEIGHT = 120.dp
 private fun CarDetail(app: AppController, entry: CatalogEntry) {
     val glossary = app.glossary
     val language = LocalDisplayLanguage.current
-    var adding by remember { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var colorIndex by remember(entry.id) { mutableStateOf(0) }
     var rear by remember(entry.id) { mutableStateOf(false) }
     val paints = paints(entry)

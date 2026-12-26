@@ -24,6 +24,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -41,9 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -134,18 +136,17 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, role: String = "search") {
+fun SearchField(state: TextFieldState, placeholder: String, modifier: Modifier = Modifier, role: String = "search") {
     val colors = MaterialTheme.colorScheme
     OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = state,
         modifier = modifier.fillMaxWidth().uiTag(role),
-        singleLine = true,
+        lineLimits = TextFieldLineLimits.SingleLine,
         placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {
-            if (value.isNotEmpty()) {
-                IconButton(onClick = { onValueChange("") }, modifier = Modifier.uiTag("$role-clear")) { Icon(Icons.Filled.Close, contentDescription = "Clear search") }
+            if (state.text.isNotEmpty()) {
+                IconButton(onClick = { state.clearText() }, modifier = Modifier.uiTag("$role-clear")) { Icon(Icons.Filled.Close, contentDescription = "Clear search") }
             }
         },
         shape = PanelShape,
@@ -160,8 +161,7 @@ fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: Str
 
 @Composable
 fun TextInput(
-    value: String,
-    onValueChange: (String) -> Unit,
+    state: TextFieldState,
     label: String,
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
@@ -169,10 +169,9 @@ fun TextInput(
     supporting: String? = null,
 ) {
     OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        state = state,
         modifier = modifier.fillMaxWidth().uiTag("field", label),
-        singleLine = singleLine,
+        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
         label = { Text(label) },
         isError = isError,
         supportingText = supporting?.let { { Text(it) } },
@@ -213,7 +212,8 @@ fun PickerDialog(
     onDismiss: () -> Unit,
     searchable: Boolean = items.size > 8,
 ) {
-    var query by remember { mutableStateOf("") }
+    val search = rememberTextFieldState()
+    val query = search.text.toString()
     val shown = remember(items, query) {
         val tokens = normalizeSearch(query).split(' ').filter { it.isNotEmpty() }
         if (tokens.isEmpty()) items else items.filter { item ->
@@ -230,7 +230,7 @@ fun PickerDialog(
             Column(Modifier.padding(vertical = Space.gutter)) {
                 Text(title, Modifier.padding(horizontal = Space.gutter), style = MaterialTheme.typography.titleLarge)
                 if (searchable) {
-                    SearchField(query, { query = it }, "Search", Modifier.padding(horizontal = Space.gutter, vertical = Space.gap), role = "picker-search")
+                    SearchField(search, "Search", Modifier.padding(horizontal = Space.gutter, vertical = Space.gap), role = "picker-search")
                 } else {
                     Box(Modifier.height(Space.gap))
                 }

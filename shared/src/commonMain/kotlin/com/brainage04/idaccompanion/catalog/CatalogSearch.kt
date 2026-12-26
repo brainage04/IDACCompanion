@@ -1,8 +1,10 @@
 package com.brainage04.idaccompanion.catalog
 
 import androidx.compose.runtime.Immutable
+import kotlinx.serialization.Serializable
 
 @Immutable
+@Serializable
 data class CatalogFilter(
     val text: String = "",
     val kind: EntryKind? = null,

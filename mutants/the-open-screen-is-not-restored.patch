@@ -1,0 +1,12 @@
+diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/AppController.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/AppController.kt
+index 50e58d5..b0554f1 100644
+--- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/AppController.kt
++++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/AppController.kt
+@@ -83,7 +83,6 @@ class AppController(
+         rankings.start(options)
+         garage.start()
+         saved?.let {
+-            restore(it.stop)
+             catalogScreen.filter = it.catalogFilter
+             rankings.search = it.rankingsSearch
+         }
