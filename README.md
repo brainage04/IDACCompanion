@@ -117,7 +117,7 @@ On NixOS the `createDistributable` and `createReleaseDistributable` tasks end wi
 
 The desktop distribution is a jlink runtime plus an AOT cache (`-XX:AOTCache`, JEP 483). The same setup in [MaiDex](https://github.com/brainage04/MaiDex) measured a warm start to a drawn window of 0.33 s with the cache against 1.04 s for the plain runtime, under Xvfb and Mesa llvmpipe on a loaded host. I did not measure it for this app. `-Pidac.aot=none` builds a plain runtime. The AOT cache only loads with the JDK that built it, and the jlink runtime inside the distribution is that JDK.
 
-The tests (`./gradlew :shared:desktopTest`) cover lap time parsing and formatting, gap math, SEGA JSON parsing against files in SEGA's format with invented players, course name parsing, catalog search and the packed-haystack completeness check, the garage store and the rankings state.
+The tests (`./gradlew :shared:desktopTest`) cover lap time parsing and formatting, gap math, SEGA JSON parsing against files in SEGA's format with invented players, course name parsing, catalog search and the packed-haystack completeness check, the garage store and the rankings state. `AppWindowTest` opens the whole app in a wide window and checks the zoom keys, the leaderboard on a course page and the width of the Garage.
 
 ## Known gaps
 
