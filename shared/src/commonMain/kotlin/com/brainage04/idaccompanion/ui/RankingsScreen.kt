@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -75,6 +76,8 @@ fun RankingsScreen(app: AppController, wide: Boolean, modifier: Modifier = Modif
     LaunchedEffect(r.loadKey) { r.load() }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<RankingFilter?>(null) }
+    val search = rememberTextFieldState(r.search)
+    LaunchedEffect(search, r) { snapshotFlow { search.text.toString() }.collect { r.search = it } }
     Column(modifier.fillMaxSize()) {
         ScreenHeader("Rankings") {
             IconButton(onClick = r::reload, modifier = Modifier.uiTag("reload")) { Icon(Icons.Filled.Refresh, contentDescription = "Reload leaderboard") }
@@ -88,7 +91,7 @@ fun RankingsScreen(app: AppController, wide: Boolean, modifier: Modifier = Modif
                         RankingFilters(r, const.value, app.glossary, onPick = { picking = it })
                     }
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    RankingResults(app, Modifier.weight(1f))
+                    RankingResults(app, search, Modifier.weight(1f))
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
@@ -98,7 +101,7 @@ fun RankingsScreen(app: AppController, wide: Boolean, modifier: Modifier = Modif
                             RankingFilters(r, const.value, app.glossary, onPick = { picking = it })
                         }
                     }
-                    RankingResults(app, Modifier.weight(1f))
+                    RankingResults(app, search, Modifier.weight(1f))
                 }
             }
         }
@@ -247,10 +250,8 @@ private fun EventFilters(r: RankingsController, data: ConstData, glossary: Gloss
 }
 
 @Composable
-private fun RankingResults(app: AppController, modifier: Modifier) {
+private fun RankingResults(app: AppController, search: TextFieldState, modifier: Modifier) {
     val r = app.rankings
-    val search = rememberTextFieldState(r.search)
-    LaunchedEffect(search, r) { snapshotFlow { search.text.toString() }.collect { r.search = it } }
     Column(modifier.fillMaxSize()) {
         SearchField(search, "Player, shop or car", Modifier.padding(horizontal = Space.gutter).padding(bottom = Space.tight))
         RefreshBar(r.loader.refreshing)
