@@ -213,7 +213,7 @@ class ResultParserTest {
             OcrLine("セクション", 0, 40, 100, 60),
         )
         val lines = reconcileOcrLines(primary, secondary)
-        assertEquals(listOf("Goal Time 226\"O52", "セクション"), lines)
+        assertEquals(listOf("Goal Time 2'26\"052", "セクション"), lines)
         val draft = parse(*lines.toTypedArray())
         assertEquals(146_052, draft.lapTimeMs)
         assertEquals(emptyList(), draft.sectionSplitsMs)
@@ -260,6 +260,29 @@ class ResultParserTest {
         val complementaryParsed = parse(*complementary.toTypedArray(), "ゴールタイム 3'21\"6Té")
         assertNull(complementaryParsed.lapTimeMs)
         assertEquals(listOf(62_123), complementaryParsed.sectionSplitsMs)
+
+        val partialChild = reconcileOcrLines(
+            listOf(
+                OcrLine("1'02\"123", 0, 0, 100, 20),
+                OcrLine("2'03\"4Té", 110, 0, 210, 20),
+            ),
+            listOf(OcrLine("1'02\"123 2'03\"456", 0, 0, 210, 20)),
+        )
+        assertEquals(listOf("1'02\"123 2'03\"456"), partialChild)
+        val partialParsed = parse(*partialChild.toTypedArray(), "ゴールタイム 3'21\"558")
+        assertEquals(201_558, partialParsed.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), partialParsed.sectionSplitsMs)
+
+        val completeCourse = reconcileOcrLines(
+            listOf(OcrLine("秋名／下り", 0, 0, 200, 20)),
+            listOf(
+                OcrLine("秋名", 0, 0, 90, 20),
+                OcrLine("／下り", 100, 0, 200, 20),
+            ),
+        )
+        assertEquals(listOf("秋名／下り"), completeCourse)
+        val courseDraft = parse(*completeCourse.toTypedArray(), "ゴールタイム 3'21\"558")
+        assertEquals(courseIdByName("秋名／下り"), courseDraft.courseId(catalog))
     }
 
     @Test

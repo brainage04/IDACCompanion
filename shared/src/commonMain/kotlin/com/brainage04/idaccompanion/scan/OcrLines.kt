@@ -44,15 +44,30 @@ private fun independentSet(cluster: List<OcrLine>): List<OcrLine> {
 private fun labelled(line: OcrLine, label: String?): OcrLine =
     if (label == null || ocrLineLabel(line.text) != null) line else line.copy(text = "$label ${line.text}")
 
+private fun better(candidate: OcrLine, current: OcrLine): Boolean {
+    val candidateTimes = ocrValidTimeCount(candidate.text)
+    val currentTimes = ocrValidTimeCount(current.text)
+    if (candidateTimes != currentTimes) return candidateTimes > currentTimes
+    val candidateScore = ocrLineScore(candidate.text)
+    val currentScore = ocrLineScore(current.text)
+    if (candidateScore != currentScore) return candidateScore > currentScore
+    return candidate.text.length > current.text.length
+}
+
 private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
     val label = cluster.firstNotNullOfOrNull { ocrLineLabel(it.text) }
-    val independent = independentSet(cluster)
-    if (independent.size > 1) {
-        val childTimes = independent.sumOf { ocrValidTimeCount(it.text) }
-        val spanningTimes = cluster.maxOfOrNull { ocrValidTimeCount(it.text) } ?: 0
-        if (spanningTimes <= childTimes) return independent.map { labelled(it, label) }
+    if (cluster.any { ocrValidTimeCount(it.text) > 0 }) {
+        val independent = independentSet(cluster)
+        if (independent.size > 1) {
+            val childTimes = independent.sumOf { ocrValidTimeCount(it.text) }
+            val spanningTimes = cluster.maxOfOrNull { ocrValidTimeCount(it.text) } ?: 0
+            if (spanningTimes <= childTimes) return independent.map { labelled(it, label) }
+        }
     }
-    val best = cluster.reduce { current, next -> if (ocrLineScore(next.text) > ocrLineScore(current.text)) next else current }
+    var best = cluster.first()
+    for (candidate in cluster.drop(1)) {
+        if (better(candidate, best)) best = candidate
+    }
     return listOf(labelled(best, label))
 }
 
