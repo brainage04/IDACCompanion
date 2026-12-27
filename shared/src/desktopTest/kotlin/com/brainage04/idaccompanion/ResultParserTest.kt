@@ -661,6 +661,17 @@ class ResultParserTest {
     val timeAttackCropped = parseResult("TIME ATTACK\n1'02\"123\nGoal Time 2'26\"6Té")
     assertNull(timeAttackCropped.lapTimeMs)
     assertEquals(listOf(62_123), timeAttackCropped.sectionSplitsMs)
+    for (text in listOf(
+        "Goal Time\n2'26\"6Té 1'02\"123 2'03\"456",
+        "ゴールタイム\n2'26\"6Té 1'02\"123 2'03\"456",
+    )) {
+        val croppedTwoSplits = parseResult(text)
+        assertNull(croppedTwoSplits.lapTimeMs, text)
+        assertEquals(listOf(62_123, 123_456), croppedTwoSplits.sectionSplitsMs, text)
+    }
+    val timeAttackOnly = parseResult("TIME ATTACK 2'26\"052")
+    assertEquals(146_052, timeAttackOnly.lapTimeMs)
+    assertTrue(timeAttackOnly.sectionSplitsMs.isEmpty())
     val timeAttackInlineCropped = parseResult("TIME ATTACK 1'02\"123\nGoal Time 2'26\"6Té")
     assertNull(timeAttackInlineCropped.lapTimeMs)
     assertEquals(listOf(62_123), timeAttackInlineCropped.sectionSplitsMs)

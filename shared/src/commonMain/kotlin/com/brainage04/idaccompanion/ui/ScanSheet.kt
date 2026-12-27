@@ -18,6 +18,7 @@ import com.brainage04.idaccompanion.app.Tab
 import com.brainage04.idaccompanion.domain.LapTime
 import com.brainage04.idaccompanion.platform.BlobStore
 import com.brainage04.idaccompanion.platform.PhotoException
+import com.brainage04.idaccompanion.platform.PENDING_PHOTO_RETENTION_MS
 import com.brainage04.idaccompanion.platform.PhotoPicker
 import com.brainage04.idaccompanion.platform.TextRecognizer
 import com.brainage04.idaccompanion.platform.nowMs
@@ -53,7 +54,6 @@ private const val PENDING_SCAN_PREFIX = "pending-"
 private const val READING_PREFIX = "reading:"
 private const val FAILED_PREFIX = "failed:"
 private val PENDING_SCAN_KEY = Regex("""^pending-scan-\d+--?\d+(?:\.tmp)?$""")
-private const val PENDING_RETENTION_MS = 24 * 60 * 60 * 1000L
 
 private fun pendingKey(scanId: String) = "$PENDING_SCAN_PREFIX$scanId"
 
@@ -63,7 +63,7 @@ private object ActiveScans {
 
 internal suspend fun sweepInactivePendingScans(store: BlobStore) {
     val active = ActiveScans.ids.toSet()
-    val cutoff = nowMs() - PENDING_RETENTION_MS
+    val cutoff = nowMs() - PENDING_PHOTO_RETENTION_MS
     store.keys()
         .filter { PENDING_SCAN_KEY.matches(it) && it.removePrefix(PENDING_SCAN_PREFIX) !in active }
         .forEach { key ->

@@ -19,6 +19,7 @@ class StoredBlob(val bytes: ByteArray, val savedAtMs: Long)
 
 const val MAX_PHOTO_BYTES = 32 * 1024 * 1024
 const val MAX_OCR_SIDE = 2048
+const val PENDING_PHOTO_RETENTION_MS = 24 * 60 * 60 * 1000L
 
 /** A folder of cached files addressed by a relative key such as `timeTrial/ta_course-12.json`. */
 interface BlobStore {

@@ -10,7 +10,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
 import com.brainage04.idaccompanion.platform.MAX_PHOTO_BYTES
+import com.brainage04.idaccompanion.platform.PENDING_PHOTO_RETENTION_MS
 import com.brainage04.idaccompanion.platform.PhotoException
+import com.brainage04.idaccompanion.platform.nowMs
 import com.brainage04.idaccompanion.platform.PhotoPicker
 import java.io.File
 import java.io.ByteArrayOutputStream
@@ -33,6 +35,7 @@ class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker 
     private var pendingCapture = restoredCapture(activity.savedStateRegistry.consumeRestoredStateForKey(CAPTURE_KEY))
 
     init {
+        cleanupCaptures(activity.cacheDir, pendingCapture)
         activity.savedStateRegistry.registerSavedStateProvider(CAPTURE_KEY) {
             captureState(pendingCapture)
         }
@@ -135,6 +138,17 @@ internal fun captureOutcome(saved: Boolean, file: File?): (suspend () -> ByteArr
     }
     if (file == null) return { throw PhotoException("The camera did not return a photo.") }
     return fileReader(file)
+}
+
+internal fun cleanupCaptures(cacheDir: File, keep: File? = null, now: Long = nowMs()): Int {
+    val directory = File(cacheDir, CAPTURES_FOLDER)
+    val cutoff = now - PENDING_PHOTO_RETENTION_MS
+    var removed = 0
+    for (file in directory.listFiles().orEmpty()) {
+        if (!file.isFile || file == keep) continue
+        if (file.lastModified() in 1..cutoff && file.delete()) removed++
+    }
+    return removed
 }
 
 internal fun closeCapture(file: File?, finishing: Boolean): File? {

@@ -218,11 +218,16 @@ internal fun ocrLabelTimeToken(text: String, label: String, ms: Int): String? {
     return line.substring(0, match.range.first) + "$label " + line.substring(match.range.first)
 }
 
+private val timerAttached = Regex("""^\s*[:|]?\s*[0-9OoIlSsZz]""")
+
 private fun finishLine(line: String): Boolean {
     val lineMarkers = markers(line)
     if (lineMarkers.any { it.kind == MARKER_GOAL }) return true
     if (section.containsMatchIn(line) || otherTime.containsMatchIn(line)) return false
-    return timerHeading.matches(line) || (damagedTime.containsMatchIn(line) && timer.containsMatchIn(line))
+    if (timerHeading.matches(line)) return true
+    val label = timer.find(line) ?: return false
+    if (!timerAttached.containsMatchIn(line.substring(label.range.last + 1))) return false
+    return damagedTime.containsMatchIn(line) || ocrFinishTime(line) != null
 }
 
 private fun times(lines: List<String>): List<Reading> = buildList {
@@ -246,6 +251,7 @@ private fun times(lines: List<String>): List<Reading> = buildList {
             } else {
                 val prefix = line.substring(0, mark.start)
                 val damagedPrefix = damagedTime.containsMatchIn(prefix) && !time.containsMatchIn(prefix)
+                if (previousHeading && damagedPrefix) consumedPreviousHeading = true
                 val inherited = when {
                     sectionHeading != null -> sectionHeading
                     previousHeading && !consumedPreviousHeading && !damagedPrefix -> {

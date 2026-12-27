@@ -4,7 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.core.content.FileProvider
+import com.brainage04.idaccompanion.platform.PENDING_PHOTO_RETENTION_MS
 import com.brainage04.idaccompanion.platform.PhotoException
+import com.brainage04.idaccompanion.platform.nowMs
 import java.io.ByteArrayInputStream
 import java.io.File
 import org.junit.Assert.assertArrayEquals
@@ -25,6 +27,33 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AndroidPhotoPickerTest {
+    @Test
+    fun abandonedCameraCapturesOlderThanADayAreRemoved() {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).create().get()
+        val directory = File(activity.cacheDir, "captures").apply { mkdirs() }
+        val old = File(directory, "old.jpg").apply {
+            writeBytes(byteArrayOf(1))
+            setLastModified(nowMs() - PENDING_PHOTO_RETENTION_MS - 1000)
+        }
+        val recent = File(directory, "recent.jpg").apply { writeBytes(byteArrayOf(2)) }
+        val keep = File(directory, "keep.jpg").apply {
+            writeBytes(byteArrayOf(3))
+            setLastModified(nowMs() - PENDING_PHOTO_RETENTION_MS - 1000)
+        }
+        assertEquals(1, cleanupCaptures(activity.cacheDir, keep, nowMs()))
+        assertFalse(old.exists())
+        assertTrue(recent.exists())
+        assertTrue(keep.exists())
+        val constructorOld = File(directory, "constructor-old.jpg").apply {
+            writeBytes(byteArrayOf(4))
+            setLastModified(nowMs() - PENDING_PHOTO_RETENTION_MS - 1000)
+        }
+        val picker = AndroidPhotoPicker(activity)
+        assertFalse(constructorOld.exists())
+        assertTrue(recent.exists())
+        picker.close()
+    }
+
     @Test
     fun photoStreamsOverLimitAndEmptyAreRefused() {
         assertThrows(PhotoException::class.java) { readLimitedPhoto(ByteArrayInputStream(ByteArray(9)), 8) }
