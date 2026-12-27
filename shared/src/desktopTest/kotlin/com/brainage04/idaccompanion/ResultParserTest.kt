@@ -329,6 +329,40 @@ class ResultParserTest {
         val labelledDraft = parse(*labelledSplits.toTypedArray(), "ゴールタイム 3'21\"6Té")
         assertNull(labelledDraft.lapTimeMs)
         assertEquals(listOf(62_123, 123_456), labelledDraft.sectionSplitsMs)
+
+        val snowWithTime = reconcileOcrLines(
+            listOf(OcrLine("秋名（雪）／下り 3'21\"558", 0, 0, 240, 20)),
+            listOf(
+                OcrLine("秋名（雪）", 0, 0, 120, 20),
+                OcrLine("／下り 3'21\"558", 130, 0, 240, 20),
+            ),
+        )
+        assertEquals(listOf("秋名（雪）／下り 3'21\"558"), snowWithTime)
+        val snowWithTimeDraft = parse(*snowWithTime.toTypedArray())
+        assertEquals(courseIdByName("秋名（雪）／下り"), snowWithTimeDraft.courseId(catalog))
+        assertEquals(201_558, snowWithTimeDraft.lapTimeMs)
+
+        val standaloneWeather = reconcileOcrLines(
+            listOf(
+                OcrLine("雪", 0, 0, 60, 20),
+                OcrLine("秋名／下り", 70, 0, 220, 20),
+            ),
+            listOf(OcrLine("雪 秋名／下り", 0, 0, 220, 20)),
+        )
+        assertEquals(listOf("雪", "秋名／下り"), standaloneWeather)
+        assertEquals(courseIdByName("秋名（雪）／下り"), parse(*standaloneWeather.toTypedArray()).courseId(catalog))
+
+        val headingAndBareTime = reconcileOcrLines(
+            listOf(
+                OcrLine("セクションタイム 1'02\"123", 0, 0, 220, 20),
+                OcrLine("2'03\"456", 0, 30, 120, 50),
+            ),
+            listOf(OcrLine("セクションタイム 1'02\"123 2'03\"4Té", 0, 0, 220, 50)),
+        )
+        assertEquals(listOf("セクションタイム 1'02\"123", "2'03\"456"), headingAndBareTime)
+        val headingDraft = parse(*headingAndBareTime.toTypedArray(), "ゴールタイム 3'21\"6Té")
+        assertNull(headingDraft.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), headingDraft.sectionSplitsMs)
     }
 
     @Test

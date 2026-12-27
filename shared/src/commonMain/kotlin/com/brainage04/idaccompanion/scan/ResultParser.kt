@@ -189,6 +189,19 @@ internal fun ocrHasFieldLabel(text: String): Boolean {
     return Field.entries.any { it.label.containsMatchIn(line) }
 }
 
+internal fun ocrIsCompleteField(text: String): Boolean {
+    val line = normalizeOcrLine(text)
+    if (line.isEmpty()) return false
+    if (ocrHasFieldLabel(line)) return true
+    if (weatherWord.matchEntire(line)?.value?.let(::parseWeather)?.isNotEmpty() == true) return true
+    val slash = line.indexOf('/')
+    if (slash > 0 && slash < line.lastIndex) {
+        val location = line.substring(0, slash).substringBefore('(').trim()
+        if (location.isNotEmpty() && parseDirection(line.substring(slash + 1)).isNotEmpty()) return true
+    }
+    return false
+}
+
 internal fun ocrWholeTimeMs(text: String): Int? {
     val line = normalizeOcrLine(text)
     val match = time.matchEntire(line) ?: return null
