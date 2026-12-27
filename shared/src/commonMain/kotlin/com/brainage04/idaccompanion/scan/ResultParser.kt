@@ -203,11 +203,12 @@ private fun times(lines: List<String>): List<Reading> = buildList {
             section.containsMatchIn(line) && !finish -> sectionHeading = line
         }
         if (hasTime && finish) sectionHeading = null
-        val previousHeading = !time.containsMatchIn(previous) && ocrIsExcludedLabel(previous)
+        val previousHeading = previous.isNotBlank() && !time.containsMatchIn(previous) && damagedTime.find(previous) == null &&
+            (markers(previous).isNotEmpty() || timer.containsMatchIn(previous) || section.containsMatchIn(previous) || goal.containsMatchIn(previous))
         var consumedPreviousHeading = false
         for (mark in tokenMarks(line)) {
             if (mark.excluded) {
-                if (previousHeading && !consumedPreviousHeading) consumedPreviousHeading = true
+                if (previousHeading && !consumedPreviousHeading && ocrIsExcludedLabel(previous)) consumedPreviousHeading = true
                 continue
             }
             val tokenLabel = if (mark.marked) {
@@ -215,7 +216,6 @@ private fun times(lines: List<String>): List<Reading> = buildList {
             } else {
                 val inherited = when {
                     sectionHeading != null -> sectionHeading
-                    time.matches(line) && !time.containsMatchIn(previous) -> previous
                     previousHeading && !consumedPreviousHeading -> {
                         consumedPreviousHeading = true
                         previous
@@ -280,8 +280,8 @@ fun parseResult(text: String, catalog: Catalog? = null): ScanDraft {
         driverName = if (driver.isEmpty()) badgeName else driverName,
         grade = grade ?: badgeGrade,
         courseText = course,
-        weather = parseWeather(values[Field.Weather] ?: lines.firstOrNull(weatherWord::matches) ?: course),
-        direction = parseDirection(values[Field.Route] ?: lines.firstOrNull(routeWord::matches) ?: course),
+        weather = parseWeather(values[Field.Weather] ?: remainingLines.firstOrNull(weatherWord::matches) ?: course),
+        direction = parseDirection(values[Field.Route] ?: remainingLines.firstOrNull(routeWord::matches) ?: course),
         carText = car,
         lapTimeMs = lap?.ms,
         sectionSplitsMs = readings.filterNot { it === lap }.map { it.ms },

@@ -477,6 +477,7 @@ class ScanSheetTest {
         waitUntil("the restored sheet shows the edited fields", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("idac.scan.time").assertTextContains("3:33.333")
         onNodeWithTag("idac.scan.driver").assertTextContains("Edited driver")
+        waitUntil("the restored Garage is loaded", LOAD_LIMIT_MS) { app.garage.loaded }
         onNodeWithTag("idac.scan.save").performClick()
         waitUntil("the edited time is saved", LOAD_LIMIT_MS) { app.garage.garage.bests.size == 1 }
         assertEquals(213_333, app.garage.garage.bests.single().timeMs)

@@ -562,6 +562,30 @@ class ResultParserTest {
         assertNull(croppedAfterSplits.lapTimeMs, text)
         assertEquals(listOf(62_123, 123_456), croppedAfterSplits.sectionSplitsMs, text)
     }
+    for (text in listOf(
+        "Goal Time 2'26\"6Té\n1'02\"123",
+        "1'02\"123\nGoal Time 2'26\"6Té",
+    )) {
+        val croppedThenSplit = parseResult(text)
+        assertNull(croppedThenSplit.lapTimeMs, text)
+        assertEquals(listOf(62_123), croppedThenSplit.sectionSplitsMs, text)
+    }
+    for (text in listOf(
+        "Goal Time\n2:26.052 +0:01.234",
+        "ゴールタイム\n2'26\"052 +0:01.234",
+    )) {
+        val headingWithGap = parseResult(text)
+        assertEquals(146_052, headingWithGap.lapTimeMs, text)
+        assertTrue(headingWithGap.sectionSplitsMs.isEmpty(), text)
+    }
+    val driverSnow = parseResult("DRIVER:\nSnow\n秋名／下り", catalog)
+    assertEquals("Snow", driverSnow.driverName)
+    assertEquals("", driverSnow.weather)
+    assertEquals("下り", driverSnow.direction)
+    assertNotNull(driverSnow.courseId(catalog))
+    val driverRoute = parseResult("DRIVER:\n下り\n秋名／上り", catalog)
+    assertEquals("下り", driverRoute.driverName)
+    assertEquals("上り", driverRoute.direction)
     val nextLineDriverCode = parseResult("DRIVER:\nEG6\nGRADE: E5\nGoal Time 2:26.052", catalog)
     assertEquals("EG6", nextLineDriverCode.driverName)
     assertEquals("E5", nextLineDriverCode.grade)

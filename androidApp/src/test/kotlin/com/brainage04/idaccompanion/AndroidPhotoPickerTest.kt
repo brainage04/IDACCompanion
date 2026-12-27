@@ -3,9 +3,11 @@ package com.brainage04.idaccompanion
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
+import androidx.core.content.FileProvider
 import com.brainage04.idaccompanion.platform.PhotoException
 import java.io.ByteArrayInputStream
 import java.io.File
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,6 +30,32 @@ class AndroidPhotoPickerTest {
         assertThrows(PhotoException::class.java) { readLimitedPhoto(ByteArrayInputStream(ByteArray(9)), 8) }
         assertEquals(8, readLimitedPhoto(ByteArrayInputStream(ByteArray(8)), 8).size)
         assertThrows(PhotoException::class.java) { runBlocking { readPhotoBytes(8) { ByteArrayInputStream(ByteArray(0)) } } }
+    }
+
+    @Test
+    fun `content URIs from send and view intents reach the scan reader`() = runBlocking {
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).create().get()
+        val folder = File(activity.cacheDir, "captures").apply { mkdirs() }
+        val file = File(folder, "result.png").apply { writeBytes(byteArrayOf(1, 2, 3, 4)) }
+        val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+        val picker = AndroidPhotoPicker(activity)
+        picker.acceptIntent(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri))
+        val sendRead = withTimeout(2_000) { picker.photos.first() }
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), sendRead())
+        picker.acceptIntent(Intent(Intent.ACTION_VIEW).setData(uri))
+        val viewRead = withTimeout(2_000) { picker.photos.first() }
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), viewRead())
+        val missing = Uri.parse("content://${activity.packageName}.fileprovider/not-there")
+        picker.acceptIntent(Intent(Intent.ACTION_VIEW, missing))
+        val missingRead = withTimeout(2_000) { picker.photos.first() }
+        val error = try {
+            missingRead()
+            null
+        } catch (e: PhotoException) {
+            e
+        }
+        assertTrue(error?.message.orEmpty().contains("could not be opened"))
+        picker.close()
     }
 
     @Test

@@ -70,6 +70,40 @@ class OcrTest {
     }
 
     @Test
+    fun downscalesLargeRotatedJpegBeforeRecognition() = runBlocking {
+        val upright = ImageIO.read(ByteArrayInputStream(renderResultScreen()))
+        val large = BufferedImage(2800, 1600, BufferedImage.TYPE_INT_RGB)
+        val scale = large.createGraphics()
+        try {
+            scale.drawImage(upright, 0, 0, large.width, large.height, null)
+        } finally {
+            scale.dispose()
+        }
+        val stored = BufferedImage(large.height, large.width, BufferedImage.TYPE_INT_RGB)
+        val graphics = stored.createGraphics()
+        try {
+            graphics.color = Color.WHITE
+            graphics.fillRect(0, 0, stored.width, stored.height)
+            graphics.translate(0.0, large.width.toDouble())
+            graphics.rotate(-Math.PI / 2)
+            graphics.drawImage(large, 0, 0, null)
+        } finally {
+            graphics.dispose()
+        }
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(stored, "jpg", it) }.toByteArray()
+        val text = recognizeText(addExifOrientation(jpeg, 6)).joinToString("\n")
+        val draft = parseResult(text)
+        assertEquals(201_558, draft.lapTimeMs, text)
+        assertEquals("E5", draft.grade, text)
+    }
+
+    @Test
+    fun rejectsPhotosOverTheByteLimit() {
+        val bytes = ByteArray(32 * 1024 * 1024 + 1)
+        assertFailsWith<PhotoException> { runBlocking { recognizeText(bytes) } }
+    }
+
+    @Test
     fun readsRotatedJpegUsingExifOrientation() = runBlocking {
         val upright = ImageIO.read(ByteArrayInputStream(renderResultScreen()))
         val stored = BufferedImage(upright.height, upright.width, BufferedImage.TYPE_INT_RGB)

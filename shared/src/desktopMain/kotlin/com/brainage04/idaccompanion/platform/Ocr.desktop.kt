@@ -25,6 +25,8 @@ private val TESSDATA_FILES = listOf("jpn.traineddata", "eng.traineddata")
 actual val platformOcr: TextRecognizer? = ::recognizeText
 
 private const val CACHE_DIR_PROPERTY = "idac.ocr.cache"
+private const val MAX_PHOTO_BYTES = 32 * 1024 * 1024
+private const val MAX_OCR_SIDE = 2048
 
 private fun tessdataDirectory(): File {
     System.getProperty(CACHE_DIR_PROPERTY)?.takeIf { it.isNotBlank() }?.let { return File(it, "idac-companion/tessdata") }
@@ -74,7 +76,7 @@ private object OcrResources {
 suspend fun recognizeText(bytes: ByteArray): List<String> = withContext(Dispatchers.IO) {
     if (bytes.isEmpty()) throw PhotoException("That photo is empty.")
     try {
-        val prepared = orientJpeg(bytes)
+        val prepared = prepareImage(bytes)
         val image = leptonica.pixReadMem(prepared, prepared.size.toLong())
         if (image == null || image.isNull) throw PhotoException("That photo could not be opened.")
         try {
@@ -91,20 +93,46 @@ suspend fun recognizeText(bytes: ByteArray): List<String> = withContext(Dispatch
     }
 }
 
-private fun orientJpeg(bytes: ByteArray): ByteArray {
-    if (bytes.size < 2 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return bytes
-    val orientation = try {
-        val metadata = ImageMetadataReader.readMetadata(ByteArrayInputStream(bytes))
-        metadata.getFirstDirectoryOfType(ExifIFD0Directory::class.java)?.getInteger(ExifIFD0Directory.TAG_ORIENTATION)
-    } catch (_: Exception) {
+private fun prepareImage(bytes: ByteArray): ByteArray {
+    if (bytes.size > MAX_PHOTO_BYTES) throw PhotoException("That photo is too large.")
+    val orientation = if (bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()) {
+        try {
+            val metadata = ImageMetadataReader.readMetadata(ByteArrayInputStream(bytes))
+            metadata.getFirstDirectoryOfType(ExifIFD0Directory::class.java)?.getInteger(ExifIFD0Directory.TAG_ORIENTATION)
+        } catch (_: Exception) {
+            null
+        }
+    } else {
         null
-    } ?: return bytes
-    if (orientation !in 2..8) return bytes
-    val source = ImageIO.read(ByteArrayInputStream(bytes)) ?: return bytes
-    val displayed = applyOrientation(source, orientation)
-    val out = ByteArrayOutputStream()
-    ImageIO.write(displayed, "png", out)
-    return out.toByteArray()
+    }
+    val stream = ImageIO.createImageInputStream(ByteArrayInputStream(bytes)) ?: return bytes
+    val readers = ImageIO.getImageReaders(stream)
+    if (!readers.hasNext()) {
+        stream.close()
+        return bytes
+    }
+    val reader = readers.next()
+    try {
+        reader.setInput(stream, true, true)
+        val width = reader.getWidth(0)
+        val height = reader.getHeight(0)
+        val longest = maxOf(width, height)
+        val rotate = orientation != null && orientation in 2..8
+        if (!rotate && longest <= MAX_OCR_SIDE) return bytes
+        val sample = if (longest > MAX_OCR_SIDE) (longest + MAX_OCR_SIDE - 1) / MAX_OCR_SIDE else 1
+        val param = reader.defaultReadParam
+        if (sample > 1) param.setSourceSubsampling(sample, sample, 0, 0)
+        val decoded = reader.read(0, param)
+        val displayed = if (rotate) applyOrientation(decoded, orientation!!) else decoded
+        val out = ByteArrayOutputStream()
+        ImageIO.write(displayed, "png", out)
+        return out.toByteArray()
+    } catch (_: Exception) {
+        return bytes
+    } finally {
+        reader.dispose()
+        stream.close()
+    }
 }
 
 private fun applyOrientation(source: BufferedImage, orientation: Int): BufferedImage {
