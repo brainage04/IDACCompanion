@@ -221,12 +221,15 @@ internal fun ocrFinishTime(text: String): Int? {
     return timerAttached(line)?.second
 }
 
+private const val FINISH_MATCH_TOLERANCE_MS = 5_000
+
 internal fun ocrLabelTimeToken(text: String, label: String, ms: Int): String? {
     val line = normalizeOcrLine(text)
     val matches = time.findAll(line).filter { timeMs(it) != null }.toList()
     if (matches.isEmpty()) return null
     val target = matches.firstOrNull { timeMs(it) == ms }
-        ?: matches.minByOrNull { kotlin.math.abs((timeMs(it) ?: 0) - ms) }
+        ?: matches.filter { kotlin.math.abs((timeMs(it) ?: 0) - ms) <= FINISH_MATCH_TOLERANCE_MS }
+            .minByOrNull { kotlin.math.abs((timeMs(it) ?: 0) - ms) }
         ?: return null
     val targetMs = timeMs(target) ?: return null
     if (tokenMarks(line).any { it.ms == targetMs && goal.containsMatchIn(it.label) }) return null
