@@ -21,6 +21,7 @@ import com.brainage04.idaccompanion.app.AppController
 import com.brainage04.idaccompanion.app.LaunchOptions
 import com.brainage04.idaccompanion.app.Tab
 import com.brainage04.idaccompanion.catalog.EntryKind
+import com.brainage04.idaccompanion.tracking.Friend
 import com.brainage04.idaccompanion.ui.AppEnvironment
 import com.brainage04.idaccompanion.ui.IdacApp
 import java.io.File
@@ -111,6 +112,16 @@ class AppWindowTest {
         onNodeWithText("02/09/2026").assertExists()
         onNodeWithTag(tag(Tab.Crew)).assertIsSelected()
         assertTrue(bounds("idac.crew.course.12").right > WINDOW_WIDTH * 0.9f)
+    }
+
+    @Test
+    fun crewShowsSavedDriverTimesOnPublicBoards() = window(Tab.Crew) { app ->
+        waitUntil("crew loaded", LOAD_LIMIT_MS) { app.tracking.loaded }
+        app.tracking.addFriend(Friend("Player1"))
+        waitUntil("driver time is on the course", LOAD_LIMIT_MS) {
+            onAllNodes(hasText("3:05.045")).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(onAllNodes(hasText("Player1")).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

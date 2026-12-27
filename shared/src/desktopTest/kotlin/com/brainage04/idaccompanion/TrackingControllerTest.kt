@@ -323,6 +323,15 @@ class TrackingControllerTest {
     }
 
     @Test
+    fun trackingFindsSavedDriversOnPublicBoards() = runTest {
+        val crew = open()
+        crew.addFriend(Friend("Player1"))
+        advanceUntilIdle()
+        assertEquals(listOf(12), crew.courseIds)
+        assertEquals(185_045, crew.hits.single().timeMs)
+    }
+
+    @Test
     fun `unreadable saved drivers or results cannot be overwritten`() = runTest {
         for (store in listOf(profiles, results)) {
             store.text = "{broken"

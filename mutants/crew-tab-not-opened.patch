@@ -1,0 +1,13 @@
+diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/AppController.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/AppController.kt
+index f90f2bf..b9d9934 100644
+--- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/AppController.kt
++++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/AppController.kt
+@@ -63,7 +63,7 @@ class AppController(
+     options: LaunchOptions,
+     saved: SavedScreen? = null,
+ ) {
+-    var tab by mutableStateOf(options.tab ?: Tab.Rankings)
++    var tab by mutableStateOf(Tab.Rankings)
+     val settings = SettingsController(scope, settingsStore)
+     val rankings = RankingsController(scope, api)
+     val catalogScreen = CatalogController(catalog)

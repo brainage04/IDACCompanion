@@ -119,6 +119,13 @@ class NavigationTest {
     }
 
     @Test
+    fun crewTabStartsWithoutHistory() = runTest {
+        val app = app(LaunchOptions(tab = Tab.Crew))
+        assertEquals(Tab.Crew, app.tab)
+        assertFalse(app.canGoBack)
+    }
+
+    @Test
     fun `tab catalog selection rankings filters and garage section each become a stop`() = runTest {
         val app = app()
         assertFalse(app.canGoBack, "the start state is the first stop")
