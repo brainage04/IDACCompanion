@@ -93,10 +93,11 @@ private enum class Field(val pattern: String) {
 private fun fields(lines: List<String>): Map<Field, String> = buildMap {
     var pending: Field? = null
     for (line in lines) {
+        val inherited = pending
+        pending = null
         val first = Field.entries.firstOrNull { it.label.containsMatchIn(line) }
         if (first == null) {
-            val field = pending ?: continue
-            pending = null
+            val field = inherited ?: continue
             val value = line.trim()
             if (value.isNotEmpty() && !time.containsMatchIn(value) && !timer.containsMatchIn(value)) put(field, value)
             continue
@@ -110,7 +111,7 @@ private fun fields(lines: List<String>): Map<Field, String> = buildMap {
             val end = next?.second?.range?.first ?: line.length
             val value = line.substring(cursor, end).trim()
             if (value.isEmpty()) {
-                pending = current
+                if (next == null) pending = current
             } else if (!time.containsMatchIn(value) && !timer.containsMatchIn(value)) {
                 put(current, value)
             }
@@ -142,81 +143,66 @@ private fun markers(line: String): List<LabelMarker> = buildList {
     for (match in section.findAll(line)) add(LabelMarker(match.range.first, MARKER_SECTION, match.value))
 }.sortedWith(compareBy({ it.start }, { it.kind }))
 
+private fun ocrIsExcludedLabel(text: String): Boolean {
+    val line = normalizeOcrLine(text)
+    if (!otherTime.containsMatchIn(line)) return false
+    return markers(line).none { it.kind == MARKER_GOAL || it.kind == MARKER_SECTION }
+}
+
 internal data class OcrTokenInfo(val label: String, val excluded: Boolean)
 
-internal fun ocrTokenLabels(text: String): Map<Int, OcrTokenInfo> {
-    val line = normalizeOcrLine(text)
+private class TokenMark(val ms: Int, val label: String, val excluded: Boolean, val marked: Boolean)
+
+private fun tokenMarks(line: String): List<TokenMark> {
     val lineMarkers = markers(line)
     val markerUse = IntArray(lineMarkers.size)
-    val labels = mutableMapOf<Int, OcrTokenInfo>()
+    val result = mutableListOf<TokenMark>()
     for (match in time.findAll(line)) {
         val ms = timeMs(match) ?: continue
-        val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
-        if (sign != null && sign in "+-±−") {
-            labels[ms] = OcrTokenInfo("", excluded = true)
-            continue
-        }
         var markerIndex = -1
         for (m in lineMarkers.indices) {
             if (lineMarkers[m].start < match.range.first && lineMarkers[m].start >= markerIndex) markerIndex = m
         }
-        if (markerIndex < 0) continue
-        val marker = lineMarkers[markerIndex]
-        markerUse[markerIndex]++
-        labels[ms] = if (marker.kind == MARKER_OTHER) {
-            OcrTokenInfo("", excluded = markerUse[markerIndex] == 1)
-        } else {
-            OcrTokenInfo(marker.text, excluded = false)
-        }
+        val marker = if (markerIndex >= 0) lineMarkers[markerIndex] else null
+        if (markerIndex >= 0) markerUse[markerIndex]++
+        val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
+        val signed = sign != null && sign in "+-±−"
+        val excluded = signed || (marker != null && marker.kind == MARKER_OTHER && markerUse[markerIndex] == 1)
+        val label = if (marker == null || marker.kind == MARKER_OTHER) "" else marker.text
+        result += TokenMark(ms, label, excluded, marked = marker != null)
     }
-    return labels
+    return result
 }
+
+internal fun ocrTokenSequence(text: String): List<Pair<Int, OcrTokenInfo>> =
+    tokenMarks(normalizeOcrLine(text))
+        .filter { it.marked || it.excluded }
+        .map { it.ms to OcrTokenInfo(it.label, it.excluded) }
 
 private fun times(lines: List<String>): List<Reading> = buildList {
     var sectionHeading: String? = null
     for ((index, line) in lines.withIndex()) {
         val previous = lines.getOrNull(index - 1).orEmpty()
         val hasTime = time.containsMatchIn(line)
-        val finish = goal.containsMatchIn(line) || timer.containsMatchIn(line) && !section.containsMatchIn(line)
+        val lineMarkers = markers(line)
+        val finish = lineMarkers.any { it.kind == MARKER_GOAL } ||
+            (timer.containsMatchIn(line) && !section.containsMatchIn(line) && !otherTime.containsMatchIn(line))
         when {
             !hasTime -> sectionHeading = if (section.containsMatchIn(line)) line else null
             section.containsMatchIn(line) && !finish -> sectionHeading = line
         }
-        val label = when {
-            !hasTime -> line
-            finish -> line
-            otherTime.containsMatchIn(line) -> line
-            sectionHeading != null -> sectionHeading
-            time.matches(line) && !time.containsMatchIn(previous) -> previous
-            else -> line
-        }
         if (hasTime && finish) sectionHeading = null
-        val lineMarkers = markers(line)
-        val markerUse = IntArray(lineMarkers.size)
-        for (match in time.findAll(line)) {
-            val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
-            if (sign != null && sign in "+-±−") continue
-            val ms = timeMs(match) ?: continue
-            var markerIndex = -1
-            for (m in lineMarkers.indices) {
-                if (lineMarkers[m].start < match.range.first && lineMarkers[m].start >= markerIndex) markerIndex = m
-            }
-            val tokenLabel = if (markerIndex >= 0) {
-                val marker = lineMarkers[markerIndex]
-                markerUse[markerIndex]++
-                if (marker.kind == MARKER_OTHER) {
-                    if (markerUse[markerIndex] == 1) continue
-                    sectionHeading.orEmpty()
-                } else {
-                    marker.text
-                }
+        for (mark in tokenMarks(line)) {
+            if (mark.excluded) continue
+            val tokenLabel = if (mark.marked) {
+                mark.label
             } else {
                 val inherited = when {
                     sectionHeading != null -> sectionHeading
                     time.matches(line) && !time.containsMatchIn(previous) -> previous
                     else -> ""
                 }
-                if (otherTime.containsMatchIn(inherited) && !goal.containsMatchIn(inherited)) continue
+                if (ocrIsExcludedLabel(inherited)) continue
                 if (timer.containsMatchIn(line) && !section.containsMatchIn(line) && !otherTime.containsMatchIn(line) &&
                     !goal.containsMatchIn(line)
                 ) {
@@ -225,7 +211,7 @@ private fun times(lines: List<String>): List<Reading> = buildList {
                     inherited
                 }
             }
-            add(Reading(ms, tokenLabel))
+            add(Reading(mark.ms, tokenLabel))
         }
     }
 }

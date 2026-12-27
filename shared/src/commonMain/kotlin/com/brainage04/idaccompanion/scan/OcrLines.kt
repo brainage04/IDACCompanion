@@ -63,28 +63,38 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
         val spanningTimes = cluster.maxOfOrNull { ocrValidTimeCount(it.text) } ?: 0
         val sectionLabel = cluster.firstNotNullOfOrNull { ocrSectionLabel(it.text) }
         val exclusion = cluster.firstNotNullOfOrNull { ocrExclusionFor(it.text) }
-        val tokenLabels = mutableMapOf<Int, OcrTokenInfo>()
-        for (member in cluster) {
-            for ((ms, tokenInfo) in ocrTokenLabels(member.text)) tokenLabels.getOrPut(ms) { tokenInfo }
+        val markerLine = cluster.maxByOrNull { ocrTokenSequence(it.text).size }?.takeIf { ocrTokenSequence(it.text).isNotEmpty() }
+        val tokenQueues = mutableMapOf<Int, ArrayDeque<OcrTokenInfo>>()
+        if (markerLine != null) {
+            for ((ms, tokenInfo) in ocrTokenSequence(markerLine.text)) {
+                tokenQueues.getOrPut(ms) { ArrayDeque() }.addLast(tokenInfo)
+            }
         }
-        fun childExcluded(line: OcrLine): Boolean {
-            val ms = ocrWholeTimeMs(line.text) ?: return false
-            return tokenLabels[ms]?.excluded == true
+        val orderedChildren = orderOcrLines(independent)
+        val childInfos = orderedChildren.map { line ->
+            ocrWholeTimeMs(line.text)?.let { ms -> tokenQueues[ms]?.removeFirstOrNull() }
         }
-        fun childLabel(line: OcrLine): String? {
+        fun ownLabel(line: OcrLine): Boolean = ocrLineLabel(line.text) != null
+        fun childExcluded(index: Int): Boolean =
+            !ownLabel(orderedChildren[index]) && childInfos[index]?.excluded == true
+        fun childLabel(index: Int): String? {
+            val line = orderedChildren[index]
+            if (ownLabel(line)) return null
+            childInfos[index]?.let { return it.label }
             val ms = ocrWholeTimeMs(line.text)
-            if (ms != null && tokenLabels.containsKey(ms)) return tokenLabels.getValue(ms).label
             return if (exclusion != null && ms == exclusion.second) exclusion.first else sectionLabel
         }
-        val children = independent.filterNot { childExcluded(it) }
+        val children = orderedChildren.indices
+            .filterNot { childExcluded(it) }
+            .map { labelled(orderedChildren[it], childLabel(it)) }
         if (childTimes > 0) {
-            if (childTimes > spanningTimes) return children.map { labelled(it, childLabel(it)) }
+            if (childTimes > spanningTimes) return children
             if (childTimes == spanningTimes && independent.all { ocrValidTimeCount(it.text) > 0 } && children.isNotEmpty()) {
-                return children.map { labelled(it, childLabel(it)) }
+                return children
             }
         }
         if (spanningTimes == 0 && independent.all { ocrIsCompleteField(it.text) } && children.isNotEmpty()) {
-            return children.map { labelled(it, childLabel(it)) }
+            return children
         }
     }
     var best = cluster.first()

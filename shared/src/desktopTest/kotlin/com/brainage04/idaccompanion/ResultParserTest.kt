@@ -472,6 +472,44 @@ class ResultParserTest {
         assertEquals("タカシ", japaneseFields.driverName)
         assertEquals("E5", japaneseFields.grade)
 
+        for (text in listOf(
+            "BEST LAP TIME\n2:15.001\nGoal Time 2:26.052",
+            "BEST LAP TIME 2:15.001\nGoal Time 2:26.052",
+        )) {
+            val headingBest = parseResult(text)
+            assertEquals(146_052, headingBest.lapTimeMs, text)
+            assertTrue(headingBest.sectionSplitsMs.isEmpty(), text)
+        }
+        for (text in listOf("BEST LAP TIME\n2:15.001", "BEST LAP TIME\n2:15.001\nGoal Time 2'26\"6Té")) {
+            val headingBest = parseResult(text)
+            assertNull(headingBest.lapTimeMs, text)
+            assertTrue(headingBest.sectionSplitsMs.isEmpty(), text)
+        }
+        for (text in listOf("GAP +0:01.234 2:26.052", "Goal Time 2:26.052 GAP +0:01.234")) {
+            val signedLabel = parseResult(text)
+            assertEquals(146_052, signedLabel.lapTimeMs, text)
+            assertTrue(signedLabel.sectionSplitsMs.isEmpty(), text)
+        }
+        for (spanningText in listOf("BEST TIME 2:26.052 Goal Time 2:26.052", "Goal Time 2:26.052 BEST TIME 2:26.052")) {
+            val equalLines = reconcileOcrLines(
+                listOf(OcrLine("2:26.052", 0, 0, 100, 20), OcrLine("2:26.052", 0, 30, 100, 50)),
+                listOf(OcrLine(spanningText, 0, 0, 260, 50)),
+            )
+            val equalDraft = parse(*equalLines.toTypedArray())
+            assertEquals(146_052, equalDraft.lapTimeMs, spanningText)
+            assertTrue(equalDraft.sectionSplitsMs.isEmpty(), spanningText)
+        }
+
+        val missingDriver = parseResult("DRIVER:\nGRADE: E5\nYOU WIN!")
+        assertEquals("", missingDriver.driverName)
+        assertEquals("E5", missingDriver.grade)
+        val missingCar = parseResult("CAR:\nCOURSE: 秋名／下り\nYOU WIN!")
+        assertEquals("秋名/下り", missingCar.courseText)
+        assertEquals("", missingCar.carText)
+        val missingCourse = parseResult("COURSE:\nCAR: SPRINTER TRUENO GT-APEX (AE86)\nUNRELATED")
+        assertEquals("", missingCourse.courseText)
+        assertTrue(missingCourse.carText.contains("AE86"))
+
         val signedGap = reconcileOcrLines(
             listOf(OcrLine("2:26.052", 0, 0, 100, 20), OcrLine("0:01.234", 0, 30, 100, 50)),
             listOf(OcrLine("Goal Time 2:26.052 +0:01.234", 0, 0, 260, 50)),
