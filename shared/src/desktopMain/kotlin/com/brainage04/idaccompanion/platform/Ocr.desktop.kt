@@ -31,8 +31,27 @@ private fun tessdataDirectory(): File {
 }
 
 private object OcrResources {
-    val directory by lazy {
-        val directory = tessdataDirectory()
+    private val bundleId by lazy {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        for (name in TESSDATA_FILES) {
+            val resource = javaClass.getResourceAsStream("$TESSDATA_RESOURCE_DIR/$name")
+                ?: throw PhotoException("The scanner is missing its language files.")
+            resource.use { input ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }.take(16)
+    }
+
+    private val directory: File get() = File(tessdataDirectory(), "idac-companion/tessdata/$bundleId")
+
+    fun ensure(): File {
+        val directory = directory
         Files.createDirectories(directory.toPath())
         for (name in TESSDATA_FILES) {
             val target = File(directory, name)
@@ -47,7 +66,7 @@ private object OcrResources {
                 temporary.delete()
             }
         }
-        directory
+        return directory
     }
 }
 
@@ -112,12 +131,14 @@ private fun applyOrientation(source: BufferedImage, orientation: Int): BufferedI
 }
 
 private fun readLines(image: PIX): List<String> = TessBaseAPI().use { api ->
-    if (api.Init(OcrResources.directory.absolutePath, LANGUAGE) != 0) {
+    if (api.Init(OcrResources.ensure().absolutePath, LANGUAGE) != 0) {
         throw PhotoException("The scanner could not load Japanese and English.")
     }
     api.SetPageSegMode(tesseract.PSM_SPARSE_TEXT)
     api.SetImage(image)
-    api.Recognize(null)
+    if (api.Recognize(null) != 0) {
+        throw PhotoException("The scanner could not read this image.")
+    }
     val iterator = api.GetIterator()
     if (iterator == null || iterator.isNull) return emptyList()
     val lines = mutableListOf<OcrLine>()

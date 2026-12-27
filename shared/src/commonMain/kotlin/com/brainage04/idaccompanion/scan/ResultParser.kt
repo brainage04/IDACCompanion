@@ -114,6 +114,32 @@ private fun markers(line: String): List<LabelMarker> = buildList {
     for (match in section.findAll(line)) add(LabelMarker(match.range.first, MARKER_SECTION, match.value))
 }.sortedWith(compareBy({ it.start }, { it.kind }))
 
+internal fun ocrTokenLabels(text: String): Map<Int, String> {
+    val line = normalizeOcrLine(text)
+    val lineMarkers = markers(line)
+    if (lineMarkers.isEmpty()) return emptyMap()
+    val markerUse = IntArray(lineMarkers.size)
+    val labels = mutableMapOf<Int, String>()
+    for (match in time.findAll(line)) {
+        val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
+        if (sign != null && sign in "+-±−") continue
+        val ms = timeMs(match) ?: continue
+        var markerIndex = -1
+        for (m in lineMarkers.indices) {
+            if (lineMarkers[m].start < match.range.first && lineMarkers[m].start >= markerIndex) markerIndex = m
+        }
+        if (markerIndex < 0) continue
+        val marker = lineMarkers[markerIndex]
+        markerUse[markerIndex]++
+        labels[ms] = if (marker.kind == MARKER_OTHER) {
+            if (markerUse[markerIndex] == 1) marker.text else ""
+        } else {
+            marker.text
+        }
+    }
+    return labels
+}
+
 private fun times(lines: List<String>): List<Reading> = buildList {
     var sectionHeading: String? = null
     for ((index, line) in lines.withIndex()) {
@@ -153,8 +179,19 @@ private fun times(lines: List<String>): List<Reading> = buildList {
                     marker.text
                 }
             } else {
-                if (otherTime.containsMatchIn(label) && !goal.containsMatchIn(label)) continue
-                label
+                val inherited = when {
+                    sectionHeading != null -> sectionHeading
+                    time.matches(line) && !time.containsMatchIn(previous) -> previous
+                    else -> ""
+                }
+                if (otherTime.containsMatchIn(inherited) && !goal.containsMatchIn(inherited)) continue
+                if (timer.containsMatchIn(line) && !section.containsMatchIn(line) && !otherTime.containsMatchIn(line) &&
+                    !goal.containsMatchIn(line)
+                ) {
+                    line
+                } else {
+                    inherited
+                }
             }
             add(Reading(ms, tokenLabel))
         }

@@ -43,7 +43,7 @@ private fun independentSet(cluster: List<OcrLine>): List<OcrLine> {
 }
 
 private fun labelled(line: OcrLine, label: String?): OcrLine =
-    if (label == null || ocrLineLabel(line.text) != null) line else line.copy(text = "$label ${line.text}")
+    if (label.isNullOrEmpty() || ocrLineLabel(line.text) != null) line else line.copy(text = "$label ${line.text}")
 
 private fun better(candidate: OcrLine, current: OcrLine): Boolean {
     val candidateTimes = ocrValidTimeCount(candidate.text)
@@ -63,8 +63,15 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
         val spanningTimes = cluster.maxOfOrNull { ocrValidTimeCount(it.text) } ?: 0
         val sectionLabel = cluster.firstNotNullOfOrNull { ocrSectionLabel(it.text) }
         val exclusion = cluster.firstNotNullOfOrNull { ocrExclusionFor(it.text) }
-        fun childLabel(line: OcrLine): String? =
-            if (exclusion != null && ocrWholeTimeMs(line.text) == exclusion.second) exclusion.first else sectionLabel
+        val tokenLabels = mutableMapOf<Int, String>()
+        for (member in cluster) {
+            for ((ms, tokenLabel) in ocrTokenLabels(member.text)) tokenLabels.putIfAbsent(ms, tokenLabel)
+        }
+        fun childLabel(line: OcrLine): String? {
+            val ms = ocrWholeTimeMs(line.text)
+            if (ms != null && tokenLabels.containsKey(ms)) return tokenLabels.getValue(ms)
+            return if (exclusion != null && ms == exclusion.second) exclusion.first else sectionLabel
+        }
         if (childTimes > 0) {
             if (childTimes > spanningTimes) return independent.map { labelled(it, childLabel(it)) }
             if (childTimes == spanningTimes && independent.all { ocrValidTimeCount(it.text) > 0 }) {

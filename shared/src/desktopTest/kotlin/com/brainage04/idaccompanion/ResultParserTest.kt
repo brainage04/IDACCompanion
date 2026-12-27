@@ -419,7 +419,11 @@ class ResultParserTest {
         assertEquals(146_052, finishThenBestDraft.lapTimeMs)
         assertEquals(emptyList<Int>(), finishThenBestDraft.sectionSplitsMs)
 
-        for (text in listOf("Goal Time 2:26.052 BEST TIME 2:15.001", "BEST TIME 2:15.001 Goal Time 2:26.052")) {
+        for (text in listOf(
+            "Goal Time 2:26.052 BEST TIME 2:15.001",
+            "BEST TIME 2:15.001 Goal Time 2:26.052",
+            "2:26.052 BEST TIME 2:15.001",
+        )) {
             val combined = parseResult(text)
             assertEquals(146_052, combined.lapTimeMs, text)
             assertEquals(emptyList<Int>(), combined.sectionSplitsMs, text)
@@ -456,12 +460,23 @@ class ResultParserTest {
         for (text in listOf(
             "SECTION1 1:02.123 Goal Time 3:21.558",
             "Goal Time 3:21.558 SECTION1 1:02.123",
+            "1:02.123 Goal Time 3:21.558",
             "セクション1 1'02\"123 ゴールタイム 3'21\"558",
             "ゴールタイム 3'21\"558 セクション1 1'02\"123",
         )) {
             val mixed = parseResult(text)
             assertEquals(201_558, mixed.lapTimeMs, text)
             assertEquals(listOf(62_123), mixed.sectionSplitsMs, text)
+        }
+
+        for (spanningText in listOf("SECTION1 1:02.123 Goal Time 3:21.558", "Goal Time 3:21.558 SECTION1 1:02.123")) {
+            val spanningChildren = reconcileOcrLines(
+                listOf(OcrLine("1:02.123", 0, 0, 100, 20), OcrLine("3:21.558", 0, 30, 100, 50)),
+                listOf(OcrLine(spanningText, 0, 0, 260, 50)),
+            )
+            val spanningDraft = parse(*spanningChildren.toTypedArray())
+            assertEquals(201_558, spanningDraft.lapTimeMs, spanningText)
+            assertEquals(listOf(62_123), spanningDraft.sectionSplitsMs, spanningText)
         }
 
         val sameRowFinish = reconcileOcrLines(
