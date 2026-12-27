@@ -10,6 +10,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ResultParserTest {
     private fun parse(vararg lines: String): ScanDraft = parseResult(lines.joinToString("\n"))
@@ -435,6 +436,54 @@ class ResultParserTest {
         val orderedDraft = parse(*headingAboveLatin.toTypedArray(), "ゴールタイム 3'21\"6Té")
         assertNull(orderedDraft.lapTimeMs)
         assertEquals(listOf(62_123, 123_456), orderedDraft.sectionSplitsMs)
+
+        for (text in listOf(
+            "BEST TIME\n2:15.001\nGoal Time 2:26.052",
+            "ベストタイム\n2:15.001\nゴールタイム 2:26.052",
+        )) {
+            val bestLabelLine = parseResult(text)
+            assertEquals(146_052, bestLabelLine.lapTimeMs, text)
+            assertTrue(bestLabelLine.sectionSplitsMs.isEmpty(), text)
+        }
+        for (text in listOf(
+            "BEST TIME\n2:15.001\nGoal Time 2'26\"6Té",
+            "ベストタイム\n2:15.001\nゴールタイム 2'26\"6Té",
+        )) {
+            val croppedBest = parseResult(text)
+            assertNull(croppedBest.lapTimeMs, text)
+            assertTrue(croppedBest.sectionSplitsMs.isEmpty(), text)
+        }
+        for (text in listOf(
+            "SECTION1 1:02.123 Goal Time 3:21.558",
+            "Goal Time 3:21.558 SECTION1 1:02.123",
+            "セクション1 1'02\"123 ゴールタイム 3'21\"558",
+            "ゴールタイム 3'21\"558 セクション1 1'02\"123",
+        )) {
+            val mixed = parseResult(text)
+            assertEquals(201_558, mixed.lapTimeMs, text)
+            assertEquals(listOf(62_123), mixed.sectionSplitsMs, text)
+        }
+
+        val sameRowFinish = reconcileOcrLines(
+            listOf(OcrLine("3'21\"558", 110, 0, 200, 20), OcrLine("ゴールタイム", 0, 4, 100, 24)),
+            emptyList(),
+        )
+        assertEquals(listOf("ゴールタイム", "3'21\"558"), sameRowFinish)
+        val sameRowDraft = parse(*sameRowFinish.toTypedArray())
+        assertEquals(201_558, sameRowDraft.lapTimeMs)
+        assertTrue(sameRowDraft.sectionSplitsMs.isEmpty())
+
+        val lowerChildFirst = reconcileOcrLines(
+            listOf(
+                OcrLine("2'03\"456", 0, 70, 120, 90),
+                OcrLine("1'02\"123 2'03\"456", 0, 40, 200, 90),
+            ),
+            listOf(OcrLine("1'02\"123", 0, 40, 120, 60)),
+        )
+        assertEquals(listOf("1'02\"123", "2'03\"456"), lowerChildFirst)
+        val childOrderDraft = parse(*lowerChildFirst.toTypedArray(), "ゴールタイム 3'21\"558")
+        assertEquals(201_558, childOrderDraft.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), childOrderDraft.sectionSplitsMs)
     }
 
     @Test

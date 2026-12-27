@@ -3,6 +3,7 @@ package com.brainage04.idaccompanion.scan
 data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 private const val OVERLAP_THRESHOLD = 0.5f
+private const val ROW_OVERLAP_THRESHOLD = 0.5f
 private const val BRUTE_FORCE_CLUSTER_LIMIT = 12
 
 private fun area(line: OcrLine): Long = (line.right - line.left).toLong() * (line.bottom - line.top)
@@ -81,10 +82,33 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
     return listOf(labelled(best, label))
 }
 
+private fun verticalOverlap(a: OcrLine, b: OcrLine): Float {
+    val aHeight = a.bottom - a.top
+    val bHeight = b.bottom - b.top
+    if (aHeight <= 0 || bHeight <= 0) return if (a.top == b.top) 1f else 0f
+    val overlap = minOf(a.bottom, b.bottom) - maxOf(a.top, b.top)
+    if (overlap <= 0) return 0f
+    return overlap.toFloat() / minOf(aHeight, bHeight)
+}
+
+fun orderOcrLines(lines: List<OcrLine>): List<OcrLine> {
+    val sorted = lines.sortedWith(compareBy({ it.top + it.bottom }, { it.left }))
+    val rows = mutableListOf<MutableList<OcrLine>>()
+    for (line in sorted) {
+        val row = rows.lastOrNull()
+        if (row != null && row.any { verticalOverlap(it, line) > ROW_OVERLAP_THRESHOLD }) {
+            row += line
+        } else {
+            rows += mutableListOf(line)
+        }
+    }
+    return rows.flatMap { row -> row.sortedBy { it.left } }
+}
+
 fun reconcileOcrLines(primary: List<OcrLine>, secondary: List<OcrLine>): List<String> {
     val all = primary + secondary
     val used = BooleanArray(all.size)
-    val placed = mutableListOf<Pair<OcrLine, List<String>>>()
+    val resolved = mutableListOf<OcrLine>()
     for (index in all.indices) {
         if (used[index]) continue
         val cluster = mutableListOf(all[index])
@@ -99,8 +123,7 @@ fun reconcileOcrLines(primary: List<OcrLine>, secondary: List<OcrLine>): List<St
                 added = true
             }
         }
-        val anchor = cluster.minWith(compareBy<OcrLine>({ it.top }, { it.left }))
-        placed += anchor to resolveCluster(cluster).map { it.text }
+        resolved += resolveCluster(cluster)
     }
-    return placed.sortedWith(compareBy({ it.first.top }, { it.first.left })).flatMap { it.second }
+    return orderOcrLines(resolved).map { it.text }
 }

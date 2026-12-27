@@ -102,6 +102,18 @@ private fun fields(lines: List<String>): Map<Field, String> = buildMap {
 
 private class Reading(val ms: Int, val label: String)
 
+private class LabelMarker(val start: Int, val kind: Int, val text: String)
+
+private const val MARKER_GOAL = 0
+private const val MARKER_OTHER = 1
+private const val MARKER_SECTION = 2
+
+private fun markers(line: String): List<LabelMarker> = buildList {
+    for (match in goal.findAll(line)) add(LabelMarker(match.range.first, MARKER_GOAL, match.value))
+    for (match in otherTime.findAll(line)) add(LabelMarker(match.range.first, MARKER_OTHER, match.value))
+    for (match in section.findAll(line)) add(LabelMarker(match.range.first, MARKER_SECTION, match.value))
+}.sortedWith(compareBy({ it.start }, { it.kind }))
+
 private fun times(lines: List<String>): List<Reading> = buildList {
     var sectionHeading: String? = null
     for ((index, line) in lines.withIndex()) {
@@ -121,20 +133,27 @@ private fun times(lines: List<String>): List<Reading> = buildList {
             else -> line
         }
         if (hasTime && finish) sectionHeading = null
-        var exclusionLeft = ocrExclusionFor(line)?.second
+        val lineMarkers = markers(line)
+        val markerUse = IntArray(lineMarkers.size)
         for (match in time.findAll(line)) {
             val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
             if (sign != null && sign in "+-±−") continue
             val ms = timeMs(match) ?: continue
-            if (exclusionLeft != null && ms == exclusionLeft) {
-                exclusionLeft = null
-                continue
+            var markerIndex = -1
+            for (m in lineMarkers.indices) {
+                if (lineMarkers[m].start < match.range.first && lineMarkers[m].start >= markerIndex) markerIndex = m
             }
-            val tokenLabel = if (!finish && label == line && otherTime.containsMatchIn(line) &&
-                !goal.containsMatchIn(line) && !section.containsMatchIn(line) && !timer.containsMatchIn(line)
-            ) {
-                sectionHeading.orEmpty()
+            val tokenLabel = if (markerIndex >= 0) {
+                val marker = lineMarkers[markerIndex]
+                markerUse[markerIndex]++
+                if (marker.kind == MARKER_OTHER) {
+                    if (markerUse[markerIndex] == 1) continue
+                    sectionHeading.orEmpty()
+                } else {
+                    marker.text
+                }
             } else {
+                if (otherTime.containsMatchIn(label) && !goal.containsMatchIn(label)) continue
                 label
             }
             add(Reading(ms, tokenLabel))

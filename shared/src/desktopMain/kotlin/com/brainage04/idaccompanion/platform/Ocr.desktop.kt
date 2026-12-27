@@ -1,5 +1,7 @@
 package com.brainage04.idaccompanion.platform
 
+import com.brainage04.idaccompanion.scan.OcrLine
+import com.brainage04.idaccompanion.scan.orderOcrLines
 import com.drew.imaging.ImageMetadataReader
 import com.drew.metadata.exif.ExifIFD0Directory
 import java.awt.image.BufferedImage
@@ -69,8 +71,6 @@ suspend fun recognizeText(bytes: ByteArray): List<String> = withContext(Dispatch
     }
 }
 
-private data class PositionedLine(val text: String, val left: Int, val top: Int)
-
 private fun orientJpeg(bytes: ByteArray): ByteArray {
     if (bytes.size < 2 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return bytes
     val orientation = try {
@@ -120,29 +120,33 @@ private fun readLines(image: PIX): List<String> = TessBaseAPI().use { api ->
     api.Recognize(null)
     val iterator = api.GetIterator()
     if (iterator == null || iterator.isNull) return emptyList()
-    val lines = mutableListOf<PositionedLine>()
-    do {
-        if (iterator.IsAtBeginningOf(tesseract.RIL_TEXTLINE)) {
-            val text = iterator.GetUTF8Text(tesseract.RIL_TEXTLINE)
-            if (text != null) {
-                val line = try {
-                    text.getString(Charsets.UTF_8).trim()
-                } finally {
-                    tesseract.TessDeleteText(text)
-                }
-                if (line.isNotEmpty()) {
-                    val left = IntArray(1)
-                    val top = IntArray(1)
-                    val right = IntArray(1)
-                    val bottom = IntArray(1)
-                    if (iterator.BoundingBox(tesseract.RIL_TEXTLINE, left, top, right, bottom)) {
-                        lines += PositionedLine(line, left[0], top[0])
-                    } else {
-                        lines += PositionedLine(line, 0, 0)
+    val lines = mutableListOf<OcrLine>()
+    try {
+        do {
+            if (iterator.IsAtBeginningOf(tesseract.RIL_TEXTLINE)) {
+                val text = iterator.GetUTF8Text(tesseract.RIL_TEXTLINE)
+                if (text != null) {
+                    val line = try {
+                        text.getString(Charsets.UTF_8).trim()
+                    } finally {
+                        tesseract.TessDeleteText(text)
+                    }
+                    if (line.isNotEmpty()) {
+                        val left = IntArray(1)
+                        val top = IntArray(1)
+                        val right = IntArray(1)
+                        val bottom = IntArray(1)
+                        if (iterator.BoundingBox(tesseract.RIL_TEXTLINE, left, top, right, bottom)) {
+                            lines += OcrLine(line, left[0], top[0], right[0], bottom[0])
+                        } else {
+                            lines += OcrLine(line, 0, 0, 0, 0)
+                        }
                     }
                 }
             }
-        }
-    } while (iterator.Next(tesseract.RIL_WORD))
-    lines.sortedWith(compareBy({ it.top }, { it.left })).map { it.text }
+        } while (iterator.Next(tesseract.RIL_WORD))
+    } finally {
+        tesseract.TessResultIteratorDelete(iterator)
+    }
+    orderOcrLines(lines).map { it.text }
 }
