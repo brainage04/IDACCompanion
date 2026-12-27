@@ -44,12 +44,16 @@ class AppWindowTest {
     }
 
     private fun window(tab: Tab, use: ComposeUiTest.(AppController) -> Unit) = runDesktopComposeUiTest(WINDOW_WIDTH, WINDOW_HEIGHT) {
-        lateinit var app: AppController
+        var app: AppController? = null
         setContent {
             IdacApp(AppEnvironment(folder.path, LaunchOptions(tab = tab), zoomEnabled = true, fetcher = RecordedFetcher(sampleFiles())), onController = { app = it })
         }
-        waitUntil("the app is loaded", LOAD_LIMIT_MS) { onAllNodes(hasTestTag(tag(tab))).fetchSemanticsNodes().isNotEmpty() }
-        use(app)
+        try {
+            waitUntil("the app is loaded", LOAD_LIMIT_MS) { onAllNodes(hasTestTag(tag(tab))).fetchSemanticsNodes().isNotEmpty() }
+        } finally {
+            println("Tab $tab: controller=${app?.tab}, settings loaded=${app?.settings?.loaded}, clock=${mainClock.currentTime}")
+        }
+        use(checkNotNull(app))
     }
 
     private fun tag(tab: Tab) = "idac.shell.tab.${tab.name.lowercase()}"
