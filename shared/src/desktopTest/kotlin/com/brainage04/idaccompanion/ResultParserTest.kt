@@ -605,15 +605,17 @@ class ResultParserTest {
     val finishThenSection = parseResult("Goal Time\n3:21.558 SECTION1 1:02.123")
     assertEquals(201_558, finishThenSection.lapTimeMs)
     assertEquals(listOf(62_123), finishThenSection.sectionSplitsMs)
-    for ((primary, secondary) in listOf(
-        listOf(OcrLine("3'21\"556", 0, 0, 120, 20), OcrLine("1'02\"123", 0, 30, 120, 50)) to
-            listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 50)),
-        listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 50)) to
-            listOf(OcrLine("3'21\"556", 0, 0, 120, 20), OcrLine("1'02\"123", 0, 30, 120, 50)),
-    )) {
-        val agreed = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
-        assertEquals(201_558, agreed.lapTimeMs)
-        assertEquals(listOf(62_123), agreed.sectionSplitsMs)
+    for (finishLabel in listOf("Goal Time", "TIME", "タイム")) {
+        for ((primary, secondary) in listOf(
+            listOf(OcrLine("3'21\"556", 0, 0, 120, 20), OcrLine("1'02\"123", 0, 30, 120, 50)) to
+                listOf(OcrLine("$finishLabel 3'21\"558", 0, 0, 200, 50)),
+            listOf(OcrLine("$finishLabel 3'21\"558", 0, 0, 200, 50)) to
+                listOf(OcrLine("3'21\"556", 0, 0, 120, 20), OcrLine("1'02\"123", 0, 30, 120, 50)),
+        )) {
+            val agreed = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+            assertEquals(201_558, agreed.lapTimeMs, finishLabel)
+            assertEquals(listOf(62_123), agreed.sectionSplitsMs, finishLabel)
+        }
     }
     val spanningCropped = "Goal Time 2'26\"6Té 1'02\"123 2'03\"456"
     for ((primary, secondary) in listOf(
@@ -659,6 +661,20 @@ class ResultParserTest {
     val timeAttackCropped = parseResult("TIME ATTACK\n1'02\"123\nGoal Time 2'26\"6Té")
     assertNull(timeAttackCropped.lapTimeMs)
     assertEquals(listOf(62_123), timeAttackCropped.sectionSplitsMs)
+    val timeAttackInlineCropped = parseResult("TIME ATTACK 1'02\"123\nGoal Time 2'26\"6Té")
+    assertNull(timeAttackInlineCropped.lapTimeMs)
+    assertEquals(listOf(62_123), timeAttackInlineCropped.sectionSplitsMs)
+    val timeAttackInlineValid = parseResult("TIME ATTACK 1'02\"123\nGoal Time 3'21\"558")
+    assertEquals(201_558, timeAttackInlineValid.lapTimeMs)
+    assertEquals(listOf(62_123), timeAttackInlineValid.sectionSplitsMs)
+    for ((primary, secondary) in listOf(
+        listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)) to listOf(OcrLine("1'02\"123 3'21\"558", 0, 0, 260, 20)),
+        listOf(OcrLine("1'02\"123 3'21\"558", 0, 0, 260, 20)) to listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)),
+    )) {
+        val mergedReading = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+        assertEquals(201_558, mergedReading.lapTimeMs)
+        assertEquals(listOf(62_123), mergedReading.sectionSplitsMs)
+    }
     for ((splitTop, finishTop) in listOf(0 to 30, 30 to 0)) {
         for ((primary, secondary) in listOf(
             listOf(OcrLine("1'02\"123", 0, splitTop, 120, splitTop + 20), OcrLine("3'21\"558", 0, finishTop, 120, finishTop + 20)) to

@@ -119,6 +119,12 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
     for (candidate in cluster.drop(1)) {
         if (better(candidate, best)) best = candidate
     }
+    val finishLine = cluster.firstOrNull { ocrLineHasFinishEvidence(it.text) }
+    val finishMs = finishLine?.let { ocrFinishTime(it.text) }
+    if (label != null && finishLine != null && best != finishLine && finishMs != null) {
+        val labelledText = ocrLabelTimeToken(best.text, label, finishMs)
+        if (labelledText != null) return listOf(best.copy(text = labelledText))
+    }
     return listOf(labelled(best, label))
 }
 

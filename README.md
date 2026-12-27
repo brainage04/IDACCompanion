@@ -80,7 +80,7 @@ On desktop the interface zooms from 75% to 200% with `Ctrl +`, `Ctrl -`, `Ctrl 0
 
 ## Garage
 
-Times, cars and checklists are entered by hand or scanned from a cabinet result photo and stored in one file, `garage.json`:
+Times are entered by hand or scanned from a cabinet result photo, and cars and checklists are typed in by hand. Everything is stored in one file, `garage.json`:
 
 - **Android:** the app's private files directory.
 - **Linux:** `$XDG_DATA_HOME/idac-companion/garage.json`, or `~/.local/share/idac-companion/garage.json`. `--data-dir DIR` picks another folder.

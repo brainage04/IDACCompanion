@@ -195,14 +195,27 @@ internal fun ocrTokenSequence(text: String): List<Pair<Int, OcrTokenInfo>> =
         .map { it.ms to OcrTokenInfo(it.label, it.excluded) }
 
 private val timerHeading = Regex("""^\s*(?:(?:goal|lap|total)\s+)?time\s*$|^\s*タイム\s*$""", RegexOption.IGNORE_CASE)
+private val timerSeparator = Regex("""^\s*[:|]?\s*$""")
 
 internal fun ocrLineHasFinishEvidence(text: String): Boolean = finishLine(normalizeOcrLine(text))
 
 internal fun ocrFinishTime(text: String): Int? {
     val line = normalizeOcrLine(text)
     val marks = tokenMarks(line).filterNot { it.excluded }
-    return marks.firstOrNull { goal.containsMatchIn(it.label) }?.ms
-        ?: marks.firstOrNull { timer.containsMatchIn(it.label) && finishLine(line) }?.ms
+    marks.firstOrNull { goal.containsMatchIn(it.label) }?.ms?.let { return it }
+    marks.firstOrNull { timer.containsMatchIn(it.label) && finishLine(line) }?.ms?.let { return it }
+    if (section.containsMatchIn(line) || otherTime.containsMatchIn(line) || goal.containsMatchIn(line)) return null
+    val label = timer.findAll(line).firstOrNull() ?: return null
+    return time.findAll(line).firstOrNull { match ->
+        match.range.first > label.range.last && timerSeparator.matches(line.substring(label.range.last + 1, match.range.first))
+    }?.let { timeMs(it) }
+}
+
+internal fun ocrLabelTimeToken(text: String, label: String, ms: Int): String? {
+    if (ocrLineLabel(text) != null) return null
+    val line = normalizeOcrLine(text)
+    val match = time.findAll(line).firstOrNull { timeMs(it) == ms } ?: return null
+    return line.substring(0, match.range.first) + "$label " + line.substring(match.range.first)
 }
 
 private fun finishLine(line: String): Boolean {
@@ -244,7 +257,7 @@ private fun times(lines: List<String>): List<Reading> = buildList {
                 if (ocrIsExcludedLabel(inherited)) continue
                 val timerMatch = if (!section.containsMatchIn(line) && !otherTime.containsMatchIn(line) && !goal.containsMatchIn(line)) {
                     timer.findAll(line).lastOrNull { match ->
-                        match.range.first < mark.start && damagedTime.find(line.substring(match.range.last + 1, mark.start)) == null
+                        match.range.first < mark.start && timerSeparator.matches(line.substring(match.range.last + 1, mark.start))
                     }
                 } else {
                     null
