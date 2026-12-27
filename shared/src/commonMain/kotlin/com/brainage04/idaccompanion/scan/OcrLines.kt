@@ -3,6 +3,7 @@ package com.brainage04.idaccompanion.scan
 data class OcrLine(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 private const val OVERLAP_THRESHOLD = 0.5f
+private const val BRUTE_FORCE_CLUSTER_LIMIT = 12
 
 private fun area(line: OcrLine): Long = (line.right - line.left).toLong() * (line.bottom - line.top)
 
@@ -17,6 +18,43 @@ private fun overlapFraction(a: OcrLine, b: OcrLine): Float {
 
 private fun sameSpot(a: OcrLine, b: OcrLine): Boolean =
     overlapFraction(a, b) > OVERLAP_THRESHOLD || (a.text == b.text && area(a) == 0L && area(b) == 0L)
+
+private fun independentSet(cluster: List<OcrLine>): List<OcrLine> {
+    if (cluster.size > BRUTE_FORCE_CLUSTER_LIMIT) {
+        val chosen = mutableListOf<OcrLine>()
+        for (line in cluster.sortedBy(::area)) {
+            if (chosen.none { sameSpot(it, line) }) chosen += line
+        }
+        return chosen.sortedBy { cluster.indexOf(it) }
+    }
+    var best = emptyList<OcrLine>()
+    var bestScore = -1
+    for (mask in 1 until (1 shl cluster.size)) {
+        val candidate = cluster.filterIndexed { index, _ -> mask and (1 shl index) != 0 }
+        if (candidate.indices.any { i -> candidate.indices.any { j -> j > i && sameSpot(candidate[i], candidate[j]) } }) continue
+        val score = candidate.sumOf { ocrLineScore(it.text) }
+        if (candidate.size > best.size || candidate.size == best.size && score > bestScore) {
+            best = candidate
+            bestScore = score
+        }
+    }
+    return best
+}
+
+private fun labelled(line: OcrLine, label: String?): OcrLine =
+    if (label == null || ocrLineLabel(line.text) != null) line else line.copy(text = "$label ${line.text}")
+
+private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
+    val label = cluster.firstNotNullOfOrNull { ocrLineLabel(it.text) }
+    val independent = independentSet(cluster)
+    if (independent.size > 1) {
+        val childTimes = independent.sumOf { ocrValidTimeCount(it.text) }
+        val spanningTimes = cluster.maxOfOrNull { ocrValidTimeCount(it.text) } ?: 0
+        if (spanningTimes <= childTimes) return independent.map { labelled(it, label) }
+    }
+    val best = cluster.reduce { current, next -> if (ocrLineScore(next.text) > ocrLineScore(current.text)) next else current }
+    return listOf(labelled(best, label))
+}
 
 fun reconcileOcrLines(primary: List<OcrLine>, secondary: List<OcrLine>): List<String> {
     val all = primary + secondary
@@ -36,16 +74,7 @@ fun reconcileOcrLines(primary: List<OcrLine>, secondary: List<OcrLine>): List<St
                 added = true
             }
         }
-        var best = cluster.first()
-        var bestScore = ocrLineScore(best.text)
-        for (candidate in cluster.drop(1)) {
-            val score = ocrLineScore(candidate.text)
-            if (score > bestScore) {
-                best = candidate
-                bestScore = score
-            }
-        }
-        result += best.text
+        result += resolveCluster(cluster).map { it.text }
     }
     return result
 }

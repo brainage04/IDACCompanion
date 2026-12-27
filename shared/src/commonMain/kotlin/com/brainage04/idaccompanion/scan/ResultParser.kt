@@ -177,15 +177,36 @@ fun parseResult(text: String): ScanDraft {
     )
 }
 
+private const val SCORE_VALID_TIME = 4
+private const val SCORE_LABEL = 2
+private const val SCORE_JAPANESE = 1
+
+private fun normalizeOcrLine(text: String): String =
+    nfkc(text.replace(seconds, "\"").replace(minutes, "'")).replace(spaces, " ").trim()
+
+internal fun ocrValidTimeCount(text: String): Int {
+    val line = normalizeOcrLine(text)
+    return time.findAll(line).count { timeMs(it) != null }
+}
+
+internal fun ocrLineLabel(text: String): String? {
+    val line = normalizeOcrLine(text)
+    goal.find(line)?.let { return it.value }
+    section.find(line)?.let { return it.value }
+    otherTime.find(line)?.let { return it.value }
+    timer.find(line)?.let { return it.value }
+    Field.entries.firstNotNullOfOrNull { it.label.find(line)?.value }?.let { return it }
+    routeWord.find(line)?.let { return it.value }
+    weatherWord.find(line)?.let { return it.value }
+    return null
+}
+
 internal fun ocrLineScore(text: String): Int {
-    val line = nfkc(text.replace(seconds, "\"").replace(minutes, "'")).replace(spaces, " ").trim()
+    val line = normalizeOcrLine(text)
     var score = 0
-    if (time.findAll(line).any { timeMs(it) != null }) score += 4
-    val labelled = goal.containsMatchIn(line) || timer.containsMatchIn(line) || section.containsMatchIn(line) ||
-        otherTime.containsMatchIn(line) || Field.entries.any { it.label.containsMatchIn(line) } ||
-        routeWord.containsMatchIn(line) || weatherWord.containsMatchIn(line)
-    if (labelled) score += 2
-    if (line.any { it in '\u3040'..'\u30ff' || it in '\u4e00'..'\u9fff' }) score += 1
+    if (ocrValidTimeCount(line) > 0) score += SCORE_VALID_TIME
+    if (ocrLineLabel(line) != null) score += SCORE_LABEL
+    if (line.any { it in '\u3040'..'\u30ff' || it in '\u4e00'..'\u9fff' }) score += SCORE_JAPANESE
     return score
 }
 

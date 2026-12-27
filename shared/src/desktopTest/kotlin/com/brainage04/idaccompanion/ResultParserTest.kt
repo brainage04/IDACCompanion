@@ -239,6 +239,27 @@ class ResultParserTest {
         val sectioned = parse(*japaneseSectionLabels.toTypedArray())
         assertNull(sectioned.lapTimeMs)
         assertEquals(listOf(62_123, 123_456), sectioned.sectionSplitsMs)
+
+        val spanning = reconcileOcrLines(
+            listOf(
+                OcrLine("1'02\"123", 0, 0, 100, 20),
+                OcrLine("2'03\"456", 110, 0, 210, 20),
+            ),
+            listOf(OcrLine("1'02\"123 2'03\"456", 0, 0, 210, 20)),
+        )
+        assertEquals(listOf("1'02\"123", "2'03\"456"), spanning)
+        val spanningParsed = parse(*spanning.toTypedArray(), "ゴールタイム 3'21\"558")
+        assertEquals(201_558, spanningParsed.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), spanningParsed.sectionSplitsMs)
+
+        val complementary = reconcileOcrLines(
+            listOf(OcrLine("1'02\"123", 0, 0, 200, 20)),
+            listOf(OcrLine("セクション1 1'02\"1Té", 0, 0, 260, 20)),
+        )
+        assertEquals(listOf("セクション 1'02\"123"), complementary)
+        val complementaryParsed = parse(*complementary.toTypedArray(), "ゴールタイム 3'21\"6Té")
+        assertNull(complementaryParsed.lapTimeMs)
+        assertEquals(listOf(62_123), complementaryParsed.sectionSplitsMs)
     }
 
     @Test
