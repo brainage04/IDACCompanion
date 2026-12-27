@@ -604,6 +604,7 @@ internal fun AddTimeDialog(app: AppController, onDismiss: () -> Unit, scan: Scan
         "car" -> PickerDialog("Car", listOf(PickerItem(ANY_CAR, "Any car")) + cars.map { PickerItem(it.id, it.title, app.glossary.maker(it).render(language)) }, car?.id ?: ANY_CAR, onPick = { id ->
             val picked = cars.find { it.id == id }
             carId = picked?.id
+            styleClass = picked?.classCodes?.firstOrNull()
             picking = null
         }, onDismiss = { picking = null })
     }

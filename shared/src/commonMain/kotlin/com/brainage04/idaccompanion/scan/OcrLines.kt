@@ -84,7 +84,7 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
 fun reconcileOcrLines(primary: List<OcrLine>, secondary: List<OcrLine>): List<String> {
     val all = primary + secondary
     val used = BooleanArray(all.size)
-    val result = mutableListOf<String>()
+    val placed = mutableListOf<Pair<OcrLine, List<String>>>()
     for (index in all.indices) {
         if (used[index]) continue
         val cluster = mutableListOf(all[index])
@@ -99,7 +99,8 @@ fun reconcileOcrLines(primary: List<OcrLine>, secondary: List<OcrLine>): List<St
                 added = true
             }
         }
-        result += resolveCluster(cluster).map { it.text }
+        val anchor = cluster.minWith(compareBy<OcrLine>({ it.top }, { it.left }))
+        placed += anchor to resolveCluster(cluster).map { it.text }
     }
-    return result
+    return placed.sortedWith(compareBy({ it.first.top }, { it.first.left })).flatMap { it.second }
 }

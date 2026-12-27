@@ -8,6 +8,7 @@ import java.awt.Font
 import java.awt.Graphics2D
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
 import kotlin.test.Test
@@ -47,7 +48,43 @@ class OcrTest {
     }
 
     @Test
+    fun readsRotatedJpegUsingExifOrientation() = runBlocking {
+        val upright = ImageIO.read(ByteArrayInputStream(renderResultScreen()))
+        val stored = BufferedImage(upright.height, upright.width, BufferedImage.TYPE_INT_RGB)
+        val graphics = stored.createGraphics()
+        try {
+            graphics.color = Color.WHITE
+            graphics.fillRect(0, 0, stored.width, stored.height)
+            graphics.translate(0.0, upright.width.toDouble())
+            graphics.rotate(-Math.PI / 2)
+            graphics.drawImage(upright, 0, 0, null)
+        } finally {
+            graphics.dispose()
+        }
+        val jpeg = ByteArrayOutputStream().also { ImageIO.write(stored, "jpg", it) }.toByteArray()
+        val lines = recognizeText(addExifOrientation(jpeg, 6))
+        val text = lines.joinToString("\n")
+        val draft = parseResult(text)
+        assertEquals(201_558, draft.lapTimeMs, text)
+        assertEquals("E5", draft.grade, text)
+    }
+
+    @Test
     fun rejectsUnreadableImage(): Unit = runBlocking {
         assertFailsWith<PhotoException> { recognizeText("not an image".encodeToByteArray()) }
+    }
+
+    private fun addExifOrientation(jpeg: ByteArray, orientation: Int): ByteArray {
+        val app1 = byteArrayOf(
+            0xFF.toByte(), 0xE1.toByte(), 0x00, 0x22,
+            'E'.code.toByte(), 'x'.code.toByte(), 'i'.code.toByte(), 'f'.code.toByte(), 0, 0,
+            'I'.code.toByte(), 'I'.code.toByte(), 0x2A, 0x00,
+            0x08, 0x00, 0x00, 0x00,
+            0x01, 0x00,
+            0x12, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00,
+            orientation.toByte(), 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+        )
+        return jpeg.copyOfRange(0, 2) + app1 + jpeg.copyOfRange(2, jpeg.size)
     }
 }

@@ -417,6 +417,24 @@ class ResultParserTest {
         val finishThenBestDraft = parse(*finishThenBest.toTypedArray())
         assertEquals(146_052, finishThenBestDraft.lapTimeMs)
         assertEquals(emptyList<Int>(), finishThenBestDraft.sectionSplitsMs)
+
+        for (text in listOf("Goal Time 2:26.052 BEST TIME 2:15.001", "BEST TIME 2:15.001 Goal Time 2:26.052")) {
+            val combined = parseResult(text)
+            assertEquals(146_052, combined.lapTimeMs, text)
+            assertEquals(emptyList<Int>(), combined.sectionSplitsMs, text)
+        }
+
+        val headingAboveLatin = reconcileOcrLines(
+            listOf(
+                OcrLine("1'02\"123", 0, 40, 120, 60),
+                OcrLine("2'03\"456", 0, 70, 120, 90),
+            ),
+            listOf(OcrLine("セクションタイム", 0, 10, 200, 30)),
+        )
+        assertEquals(listOf("セクションタイム", "1'02\"123", "2'03\"456"), headingAboveLatin)
+        val orderedDraft = parse(*headingAboveLatin.toTypedArray(), "ゴールタイム 3'21\"6Té")
+        assertNull(orderedDraft.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), orderedDraft.sectionSplitsMs)
     }
 
     @Test

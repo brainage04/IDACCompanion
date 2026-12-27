@@ -6,7 +6,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.performClick
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.runDesktopComposeUiTest
 import com.brainage04.idaccompanion.app.AppController
 import com.brainage04.idaccompanion.app.LaunchOptions
 import com.brainage04.idaccompanion.app.Tab
+import com.brainage04.idaccompanion.catalog.EntryKind
 import com.brainage04.idaccompanion.platform.PhotoException
 import com.brainage04.idaccompanion.platform.PhotoPicker
 import com.brainage04.idaccompanion.ui.AppEnvironment
@@ -39,12 +42,18 @@ private const val WINDOW_HEIGHT = 900
 private class FakePhotoPicker : PhotoPicker {
     private val channel = Channel<suspend () -> ByteArray>(Channel.BUFFERED)
     override val photos: Flow<suspend () -> ByteArray> = channel.receiveAsFlow()
+    private val queue = ArrayDeque<suspend () -> ByteArray>()
+    var chooseCalls = 0
+        private set
 
-    fun send(lines: List<String>) {
-        channel.trySend { lines.joinToString("\n").encodeToByteArray() }
+    fun enqueue(lines: List<String>) {
+        queue.addLast { lines.joinToString("\n").encodeToByteArray() }
     }
 
-    override fun choose() = Unit
+    override fun choose() {
+        chooseCalls++
+        queue.removeFirstOrNull()?.let { channel.trySend(it) }
+    }
 }
 
 /** Drives the real scan sheet: picker channel, parser, editable confirm form and Garage save. */
@@ -96,9 +105,10 @@ class ScanSheetTest {
     fun scannedResultIsShownValidatedAndSaved() {
         val picker = FakePhotoPicker()
         window(picker, { it.decodeToString().lines() }) { app ->
+            picker.enqueue(resultLines)
             onNodeWithTag("idac.garage.scan-photo").performClick()
-            picker.send(resultLines)
             waitUntil("the confirm sheet opens", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(1, picker.chooseCalls)
 
             onNodeWithTag("idac.scan.time").assertTextContains("3:21.558")
             onNodeWithTag("idac.scan.splits").assertTextContains("1:02.123, 2:05.456")
@@ -128,8 +138,8 @@ class ScanSheetTest {
     fun `a result without a course cannot be saved until a course is chosen`() {
         val picker = FakePhotoPicker()
         window(picker, { it.decodeToString().lines() }) { app ->
+            picker.enqueue(listOf("ゴールタイム 3'21\"558"))
             onNodeWithTag("idac.garage.scan-photo").performClick()
-            picker.send(listOf("ゴールタイム 3'21\"558"))
             waitUntil("the confirm sheet opens", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithTag("idac.scan.course").assertTextContains("Choose course")
             onNodeWithTag("idac.scan.save").assertIsNotEnabled()
@@ -149,11 +159,33 @@ class ScanSheetTest {
     fun `an unreadable photo reports the reason and retrying closes the sheet`() {
         val picker = FakePhotoPicker()
         window(picker, { throw PhotoException("That photo could not be opened.") }) { app ->
+            picker.enqueue(listOf("anything"))
             onNodeWithTag("idac.garage.scan-photo").performClick()
-            picker.send(listOf("anything"))
             waitUntil("the failure message is shown", LOAD_LIMIT_MS) { onAllNodes(hasText("That photo could not be opened.")).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithTag("idac.scan.save").performClick()
             waitUntil("the sheet closes", LOAD_LIMIT_MS) { onAllNodes(hasText("That photo could not be opened.")).fetchSemanticsNodes().isEmpty() }
+            assertEquals(2, picker.chooseCalls)
+            assertTrue(app.garage.garage.bests.isEmpty())
+        }
+    }
+
+    @Test
+    fun `retrying a failed selection opens the next confirmation`() {
+        val picker = FakePhotoPicker()
+        window(picker, { bytes ->
+            if (bytes.decodeToString() == "BAD") throw PhotoException("That photo could not be opened.")
+            bytes.decodeToString().lines()
+        }) { app ->
+            picker.enqueue(listOf("BAD"))
+            onNodeWithTag("idac.garage.scan-photo").performClick()
+            waitUntil("the failure message is shown", LOAD_LIMIT_MS) { onAllNodes(hasText("That photo could not be opened.")).fetchSemanticsNodes().isNotEmpty() }
+            picker.enqueue(resultLines)
+            onNodeWithTag("idac.scan.save").performClick()
+            waitUntil("the retried photo opens the confirm sheet", LOAD_LIMIT_MS) {
+                onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag("idac.scan.time").assertTextContains("3:21.558")
+            assertEquals(2, picker.chooseCalls)
             assertTrue(app.garage.garage.bests.isEmpty())
         }
     }
@@ -162,8 +194,8 @@ class ScanSheetTest {
     fun `cancelling a scanned result saves nothing`() {
         val picker = FakePhotoPicker()
         window(picker, { it.decodeToString().lines() }) { app ->
+            picker.enqueue(resultLines)
             onNodeWithTag("idac.garage.scan-photo").performClick()
-            picker.send(resultLines)
             waitUntil("the confirm sheet opens", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithTag("idac.scan.close").performClick()
             waitUntil("the sheet closes", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isEmpty() }
@@ -172,11 +204,32 @@ class ScanSheetTest {
     }
 
     @Test
+    fun `reselecting the same car resets the manual time class`() {
+        val picker = FakePhotoPicker()
+        window(picker, { it.decodeToString().lines() }) { app ->
+            val car = app.catalog.entries.first { it.kind == EntryKind.Car && it.classCodes.size > 1 }
+            onNodeWithTag("idac.garage.section-action.add-time").performClick()
+            onNodeWithText("Any car").performClick()
+            onNodeWithTag("idac.garage.picker-item.${car.id}").performClick()
+            val second = car.classCodes[1]
+            onNodeWithText(second).performClick()
+            waitUntil("the second class is selected", LOAD_LIMIT_MS) {
+                onAllNodes(hasText(second) and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText(car.title).performClick()
+            onNodeWithTag("idac.garage.picker-item.${car.id}").performClick()
+            waitUntil("the first class is selected again", LOAD_LIMIT_MS) {
+                onAllNodes(hasText(car.classCodes.first()) and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+
+    @Test
     fun `relevant text without a time course or car is rejected with a retry`() {
         val picker = FakePhotoPicker()
         window(picker, { it.decodeToString().lines() }) { app ->
+            picker.enqueue(listOf("CREDIT(S) : 0", "FREE PLAY"))
             onNodeWithTag("idac.garage.scan-photo").performClick()
-            picker.send(listOf("CREDIT(S) : 0", "FREE PLAY"))
             waitUntil("the no-result message is shown", LOAD_LIMIT_MS) { onAllNodes(hasText("No time, course or car found", substring = true)).fetchSemanticsNodes().isNotEmpty() }
             onNodeWithTag("idac.scan.save").performClick()
             waitUntil("the sheet closes", LOAD_LIMIT_MS) { onAllNodes(hasText("No time, course or car found", substring = true)).fetchSemanticsNodes().isEmpty() }
@@ -209,8 +262,8 @@ class ScanSheetTest {
         waitUntil("the Garage scan action is shown", LOAD_LIMIT_MS) {
             onAllNodes(hasTestTag("idac.garage.scan-photo")).fetchSemanticsNodes().isNotEmpty()
         }
+        picker.enqueue(resultLines)
         onNodeWithTag("idac.garage.scan-photo").performClick()
-        picker.send(resultLines)
         waitUntil("the confirm sheet opens", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("idac.scan.time").performTextReplacement("3:33.333")
         onNodeWithTag("idac.scan.driver").performTextReplacement("Edited driver")

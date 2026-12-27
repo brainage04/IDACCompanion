@@ -1,9 +1,15 @@
 package com.brainage04.idaccompanion.platform
 
+import com.drew.imaging.ImageMetadataReader
+import com.drew.metadata.exif.ExifIFD0Directory
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.bytedeco.leptonica.PIX
@@ -46,7 +52,8 @@ private object OcrResources {
 suspend fun recognizeText(bytes: ByteArray): List<String> = withContext(Dispatchers.IO) {
     if (bytes.isEmpty()) throw PhotoException("That photo is empty.")
     try {
-        val image = leptonica.pixReadMem(bytes, bytes.size.toLong())
+        val prepared = orientJpeg(bytes)
+        val image = leptonica.pixReadMem(prepared, prepared.size.toLong())
         if (image == null || image.isNull) throw PhotoException("That photo could not be opened.")
         try {
             readLines(image)
@@ -62,16 +69,80 @@ suspend fun recognizeText(bytes: ByteArray): List<String> = withContext(Dispatch
     }
 }
 
+private data class PositionedLine(val text: String, val left: Int, val top: Int)
+
+private fun orientJpeg(bytes: ByteArray): ByteArray {
+    if (bytes.size < 2 || bytes[0] != 0xFF.toByte() || bytes[1] != 0xD8.toByte()) return bytes
+    val orientation = try {
+        val metadata = ImageMetadataReader.readMetadata(ByteArrayInputStream(bytes))
+        metadata.getFirstDirectoryOfType(ExifIFD0Directory::class.java)?.getInteger(ExifIFD0Directory.TAG_ORIENTATION)
+    } catch (_: Exception) {
+        null
+    } ?: return bytes
+    if (orientation !in 2..8) return bytes
+    val source = ImageIO.read(ByteArrayInputStream(bytes)) ?: return bytes
+    val displayed = applyOrientation(source, orientation)
+    val out = ByteArrayOutputStream()
+    ImageIO.write(displayed, "png", out)
+    return out.toByteArray()
+}
+
+private fun applyOrientation(source: BufferedImage, orientation: Int): BufferedImage {
+    val w = source.width
+    val h = source.height
+    val swap = orientation >= 5
+    val out = BufferedImage(if (swap) h else w, if (swap) w else h, BufferedImage.TYPE_INT_ARGB)
+    for (y in 0 until h) {
+        for (x in 0 until w) {
+            val rgb = source.getRGB(x, y)
+            val (xd, yd) = when (orientation) {
+                2 -> (w - 1 - x) to y
+                3 -> (w - 1 - x) to (h - 1 - y)
+                4 -> x to (h - 1 - y)
+                5 -> y to x
+                6 -> (h - 1 - y) to x
+                7 -> (h - 1 - y) to (w - 1 - x)
+                8 -> y to (w - 1 - x)
+                else -> x to y
+            }
+            out.setRGB(xd, yd, rgb)
+        }
+    }
+    return out
+}
+
 private fun readLines(image: PIX): List<String> = TessBaseAPI().use { api ->
     if (api.Init(OcrResources.directory.absolutePath, LANGUAGE) != 0) {
         throw PhotoException("The scanner could not load Japanese and English.")
     }
     api.SetPageSegMode(tesseract.PSM_SPARSE_TEXT)
     api.SetImage(image)
-    val text = api.GetUTF8Text() ?: throw PhotoException("The scanner could not read this image.")
-    try {
-        text.getString(Charsets.UTF_8).lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
-    } finally {
-        tesseract.TessDeleteText(text)
-    }
+    api.Recognize(null)
+    val iterator = api.GetIterator()
+    if (iterator == null || iterator.isNull) return emptyList()
+    val lines = mutableListOf<PositionedLine>()
+    do {
+        if (iterator.IsAtBeginningOf(tesseract.RIL_TEXTLINE)) {
+            val text = iterator.GetUTF8Text(tesseract.RIL_TEXTLINE)
+            if (text != null) {
+                val line = try {
+                    text.getString(Charsets.UTF_8).trim()
+                } finally {
+                    tesseract.TessDeleteText(text)
+                }
+                if (line.isNotEmpty()) {
+                    val left = IntArray(1)
+                    val top = IntArray(1)
+                    val right = IntArray(1)
+                    val bottom = IntArray(1)
+                    if (iterator.BoundingBox(tesseract.RIL_TEXTLINE, left, top, right, bottom)) {
+                        lines += PositionedLine(line, left[0], top[0])
+                    } else {
+                        lines += PositionedLine(line, 0, 0)
+                    }
+                }
+            }
+        }
+    } while (iterator.Next(tesseract.RIL_WORD))
+    lines.sortedWith(compareBy({ it.top }, { it.left })).map { it.text }
 }

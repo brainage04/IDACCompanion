@@ -121,11 +121,23 @@ private fun times(lines: List<String>): List<Reading> = buildList {
             else -> line
         }
         if (hasTime && finish) sectionHeading = null
-        if (otherTime.containsMatchIn(label)) continue
+        var exclusionLeft = ocrExclusionFor(line)?.second
         for (match in time.findAll(line)) {
             val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
             if (sign != null && sign in "+-±−") continue
-            timeMs(match)?.let { add(Reading(it, label)) }
+            val ms = timeMs(match) ?: continue
+            if (exclusionLeft != null && ms == exclusionLeft) {
+                exclusionLeft = null
+                continue
+            }
+            val tokenLabel = if (!finish && label == line && otherTime.containsMatchIn(line) &&
+                !goal.containsMatchIn(line) && !section.containsMatchIn(line) && !timer.containsMatchIn(line)
+            ) {
+                sectionHeading.orEmpty()
+            } else {
+                label
+            }
+            add(Reading(ms, tokenLabel))
         }
     }
 }
