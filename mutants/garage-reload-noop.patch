@@ -1,5 +1,5 @@
 diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt
-index 87aa493..fdfb82f 100644
+index a6fe422..bae2527 100644
 --- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt
 +++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt
 @@ -65,7 +65,7 @@ class GarageController(
@@ -9,5 +9,5 @@ index 87aa493..fdfb82f 100644
 -        if (!loaded) return
 +        if (!loaded || loaded) return
          scope.launch {
-             try {
-                 garage = repository.load()
+             val changed = try {
+                 val loaded = repository.load()
