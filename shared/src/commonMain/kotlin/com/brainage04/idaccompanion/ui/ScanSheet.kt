@@ -19,6 +19,7 @@ import com.brainage04.idaccompanion.platform.BlobStore
 import com.brainage04.idaccompanion.platform.PhotoException
 import com.brainage04.idaccompanion.platform.PhotoPicker
 import com.brainage04.idaccompanion.platform.TextRecognizer
+import com.brainage04.idaccompanion.platform.nowMs
 import com.brainage04.idaccompanion.scan.carId
 import com.brainage04.idaccompanion.scan.courseId
 import com.brainage04.idaccompanion.scan.parseResult
@@ -27,13 +28,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlin.random.Random
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 internal sealed interface ScanState
 private data object Closed : ScanState
-private data object Restoring : ScanState
-private class Reading(val bytes: ByteArray) : ScanState
+private class Restoring(val scanId: String) : ScanState
+private class Reading(val scanId: String, val bytes: ByteArray) : ScanState
 private class Failed(val message: String) : ScanState
 
 @Serializable
@@ -46,31 +48,34 @@ internal data class ScannedTime(
     val splits: String,
 ) : ScanState
 
-private const val PENDING_SCAN_KEY = "pending-photo"
-private const val READING_STATE = "reading"
+private const val PENDING_SCAN_PREFIX = "pending-"
+private const val READING_PREFIX = "reading:"
 private const val FAILED_PREFIX = "failed:"
+
+private fun pendingKey(scanId: String) = "$PENDING_SCAN_PREFIX$scanId"
 
 private fun scanSaver() = Saver<ScanState, String>(
     save = {
         when (it) {
             is ScannedTime -> Json.encodeToString(ScannedTime.serializer(), it)
-            is Reading, Restoring -> READING_STATE
+            is Reading -> READING_PREFIX + it.scanId
+            is Restoring -> READING_PREFIX + it.scanId
             is Failed -> FAILED_PREFIX + it.message
             Closed -> null
         }
     },
     restore = { text ->
         when {
-            text == READING_STATE -> Restoring
+            text.startsWith(READING_PREFIX) -> Restoring(text.removePrefix(READING_PREFIX))
             text.startsWith(FAILED_PREFIX) -> Failed(text.removePrefix(FAILED_PREFIX))
             else -> Json.decodeFromString(ScannedTime.serializer(), text)
         }
     },
 )
 
-private suspend fun savePending(store: BlobStore, bytes: ByteArray) {
+private suspend fun savePending(store: BlobStore, scanId: String, bytes: ByteArray) {
     try {
-        store.write(PENDING_SCAN_KEY, bytes, 0L)
+        store.write(pendingKey(scanId), bytes, 0L)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -78,9 +83,9 @@ private suspend fun savePending(store: BlobStore, bytes: ByteArray) {
     }
 }
 
-private suspend fun loadPending(store: BlobStore): ByteArray {
+private suspend fun loadPending(store: BlobStore, scanId: String): ByteArray {
     val stored = try {
-        store.read(PENDING_SCAN_KEY)
+        store.read(pendingKey(scanId))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -89,10 +94,10 @@ private suspend fun loadPending(store: BlobStore): ByteArray {
     return stored?.bytes ?: throw PhotoException("That photo could not be opened.")
 }
 
-private suspend fun clearPending(store: BlobStore) {
+private suspend fun clearPending(store: BlobStore, scanId: String) {
     withContext(NonCancellable) {
         try {
-            store.delete(PENDING_SCAN_KEY)
+            store.delete(pendingKey(scanId))
         } catch (_: Exception) {
         }
     }
@@ -105,6 +110,7 @@ internal fun scanTag(scan: ScannedTime?, role: String) = if (scan == null) Modif
 internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: TextRecognizer, pendingStore: BlobStore) {
     val saver = remember { scanSaver() }
     var state by rememberSaveable(pendingStore, stateSaver = saver) { mutableStateOf<ScanState>(Closed) }
+    var pendingScanId by rememberSaveable { mutableStateOf<String?>(null) }
     val dismiss = { state = Closed }
     LaunchedEffect(picker) {
         picker.photos.collect { read ->
@@ -121,26 +127,33 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
                 state = Failed("That photo could not be opened.")
                 return@collect
             }
+            val scanId = "scan-${nowMs()}-${Random.nextInt()}"
             try {
-                savePending(pendingStore, bytes)
-                state = Reading(bytes)
+                savePending(pendingStore, scanId, bytes)
+                pendingScanId = scanId
+                state = Reading(scanId, bytes)
             } catch (e: PhotoException) {
-                clearPending(pendingStore)
+                clearPending(pendingStore, scanId)
+                pendingScanId = null
                 state = Failed(e.message.orEmpty())
             }
         }
     }
     LaunchedEffect(state) {
         when (val current = state) {
-            Closed, is ScannedTime, is Failed -> clearPending(pendingStore)
-            Restoring -> {
+            Closed, is ScannedTime, is Failed -> pendingScanId?.let {
+                clearPending(pendingStore, it)
+                pendingScanId = null
+            }
+            is Restoring -> {
                 val bytes = try {
-                    loadPending(pendingStore)
+                    loadPending(pendingStore, current.scanId)
                 } catch (e: PhotoException) {
                     state = Failed(e.message.orEmpty())
                     return@LaunchedEffect
                 }
-                state = Reading(bytes)
+                pendingScanId = current.scanId
+                state = Reading(current.scanId, bytes)
             }
             is Reading -> {
                 val result = try {
@@ -167,7 +180,7 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
     CompositionLocalProvider(LocalScreen provides "scan") {
         when (val current = state) {
             Closed -> Unit
-            Restoring, is Reading -> FormDialog("Reading photo", "", onConfirm = dismiss, onDismiss = dismiss, scanning = true) { LinearProgressIndicator() }
+            is Restoring, is Reading -> FormDialog("Reading photo", "", onConfirm = dismiss, onDismiss = dismiss, scanning = true) { LinearProgressIndicator() }
             is Failed -> FormDialog("Scan photo", "Try again", onConfirm = { dismiss(); picker.choose() }, onDismiss = dismiss, scanning = true) {
                 Text(current.message)
             }

@@ -35,6 +35,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -309,22 +310,16 @@ class ScanSheetTest {
     }
 
     @Test
-    fun failedPendingPublicationLeavesNoTemporaryFile() {
-        val picker = FakePhotoPicker()
-        val storeDir = File(folder, "blocked-scan")
-        assertTrue(File(storeDir, "pending-photo").mkdirs())
-        File(storeDir, "pending-photo/keep").writeText("block")
-        val store = fileBlobStore(storeDir.path)
-        window(picker, { it.decodeToString().lines() }, store) { app ->
-            picker.enqueue(resultLines)
-            onNodeWithTag("idac.garage.scan-photo").performClick()
-            waitUntil("the save failure is shown", LOAD_LIMIT_MS) {
-                onAllNodes(hasText("could not be saved", substring = true)).fetchSemanticsNodes().isNotEmpty()
-            }
-            onNodeWithTag("idac.scan.save").performClick()
-            waitForIdle()
+    fun failedPendingPublicationLeavesNoTemporaryFile() = runBlocking {
+        val storeDir = Files.createTempDirectory("idac-blob-fail").toFile()
+        try {
+            assertTrue(File(storeDir, "pending-photo").mkdirs())
+            File(storeDir, "pending-photo/keep").writeText("block")
+            val store = fileBlobStore(storeDir.path)
+            assertTrue(runCatching { store.write("pending-photo", byteArrayOf(1, 2, 3), 0L) }.isFailure)
             assertTrue(!File(storeDir, "pending-photo.tmp").exists())
-            assertTrue(app.garage.garage.bests.isEmpty())
+        } finally {
+            storeDir.deleteRecursively()
         }
     }
 
@@ -394,10 +389,13 @@ class ScanSheetTest {
     @Test
     fun `an in-progress scan resumes after recreating the composition`() = runDesktopComposeUiTest(WINDOW_WIDTH, WINDOW_HEIGHT) {
         val picker = FakePhotoPicker()
+        val secondPicker = FakePhotoPicker()
+        val store = MemoryBlobStore()
         val gate = CompletableDeferred<Unit>()
         var calls = 0
         lateinit var app: AppController
         val shown = mutableStateOf(true)
+        val secondShown = mutableStateOf(false)
         setContent {
             val holder = rememberSaveableStateHolder()
             if (shown.value) {
@@ -413,8 +411,23 @@ class ScanSheetTest {
                                 gate.await()
                                 bytes.decodeToString().lines()
                             },
+                            scanStore = store,
                         ),
                         onController = { app = it },
+                    )
+                }
+            }
+            if (secondShown.value) {
+                holder.SaveableStateProvider("second") {
+                    IdacApp(
+                        AppEnvironment(
+                            folder.path,
+                            LaunchOptions(tab = Tab.Garage),
+                            fetcher = RecordedFetcher(sampleFiles()),
+                            photoPicker = secondPicker,
+                            recognizeText = { it.decodeToString().lines() },
+                            scanStore = store,
+                        ),
                     )
                 }
             }
@@ -425,8 +438,18 @@ class ScanSheetTest {
         picker.enqueue(resultLines)
         onNodeWithTag("idac.garage.scan-photo").performClick()
         waitUntil("the scan starts", LOAD_LIMIT_MS) { calls == 1 }
+        waitUntil("the pending photo is stored", LOAD_LIMIT_MS) { store.files.isNotEmpty() }
+        val pendingKeys = store.files.keys.toSet()
         shown.value = false
         waitForIdle()
+        secondShown.value = true
+        waitForIdle()
+        waitUntil("the second instance opens", LOAD_LIMIT_MS) {
+            onAllNodes(hasTestTag("idac.garage.scan-photo")).fetchSemanticsNodes().isNotEmpty()
+        }
+        secondShown.value = false
+        waitForIdle()
+        assertTrue(store.files.keys.containsAll(pendingKeys))
         shown.value = true
         waitForIdle()
         waitUntil("the scan resumes", LOAD_LIMIT_MS) { calls >= 2 }
@@ -435,6 +458,7 @@ class ScanSheetTest {
             onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty()
         }
         onNodeWithTag("idac.scan.time").assertTextContains("3:21.558")
+        waitUntil("the restored pending photo is cleared", LOAD_LIMIT_MS) { store.files.isEmpty() }
         assertTrue(app.garage.garage.bests.isEmpty())
     }
 

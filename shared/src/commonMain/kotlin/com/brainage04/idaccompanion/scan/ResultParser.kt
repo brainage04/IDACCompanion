@@ -172,7 +172,9 @@ private fun tokenMarks(line: String): List<TokenMark> {
         val ms = timeMs(match) ?: continue
         var markerIndex = -1
         for (m in lineMarkers.indices) {
-            if (lineMarkers[m].start < match.range.first && lineMarkers[m].start >= markerIndex) markerIndex = m
+            val marker = lineMarkers[m]
+            val between = line.substring((marker.start + marker.text.length).coerceAtMost(match.range.first), match.range.first)
+            if (marker.start < match.range.first && marker.start >= markerIndex && damagedTime.find(between) == null) markerIndex = m
         }
         val marker = if (markerIndex >= 0) lineMarkers[markerIndex] else null
         if (markerIndex >= 0) markerUse[markerIndex]++
@@ -190,14 +192,21 @@ internal fun ocrTokenSequence(text: String): List<Pair<Int, OcrTokenInfo>> =
         .filter { it.marked || it.excluded }
         .map { it.ms to OcrTokenInfo(it.label, it.excluded) }
 
+private val timerHeading = Regex("""^\s*(?:(?:goal|lap|total)\s+)?time\s*$|^\s*タイム\s*$""", RegexOption.IGNORE_CASE)
+
+private fun finishLine(line: String): Boolean {
+    val lineMarkers = markers(line)
+    if (lineMarkers.any { it.kind == MARKER_GOAL }) return true
+    if (section.containsMatchIn(line) || otherTime.containsMatchIn(line)) return false
+    return timerHeading.matches(line) || (damagedTime.containsMatchIn(line) && timer.containsMatchIn(line))
+}
+
 private fun times(lines: List<String>): List<Reading> = buildList {
     var sectionHeading: String? = null
     for ((index, line) in lines.withIndex()) {
         val previous = lines.getOrNull(index - 1).orEmpty()
         val hasTime = time.containsMatchIn(line)
-        val lineMarkers = markers(line)
-        val finish = lineMarkers.any { it.kind == MARKER_GOAL } ||
-            (timer.containsMatchIn(line) && !section.containsMatchIn(line) && !otherTime.containsMatchIn(line))
+        val finish = finishLine(line)
         when {
             !hasTime -> sectionHeading = if (section.containsMatchIn(line)) line else null
             section.containsMatchIn(line) && !finish -> sectionHeading = line
@@ -261,10 +270,7 @@ fun parseResult(text: String, catalog: Catalog? = null): ScanDraft {
     val remainingLines = lines.filterIndexed { index, _ -> index !in parsedFields.consumedLines }
     val readings = times(lines)
     val laps = readings.filterNot { section.containsMatchIn(it.label) }
-    val finishHeading = lines.any { line ->
-        markers(line).any { it.kind == MARKER_GOAL } ||
-            (timer.containsMatchIn(line) && !section.containsMatchIn(line) && !otherTime.containsMatchIn(line))
-    }
+    val finishHeading = lines.any(::finishLine)
     val lap = laps.firstOrNull { goal.containsMatchIn(it.label) }
         ?: laps.firstOrNull { timer.containsMatchIn(it.label) }
         ?: if (finishHeading) null else laps.maxByOrNull { it.ms }

@@ -578,6 +578,19 @@ class ResultParserTest {
         assertEquals(146_052, headingWithGap.lapTimeMs, text)
         assertTrue(headingWithGap.sectionSplitsMs.isEmpty(), text)
     }
+    val mergedCropped = parseResult("Goal Time 2'26\"6Té 1'02\"123")
+    assertNull(mergedCropped.lapTimeMs)
+    assertEquals(listOf(62_123), mergedCropped.sectionSplitsMs)
+    val mergedReconciled = reconcileOcrLines(
+        listOf(OcrLine("Goal Time 2'26\"6Té 1'02\"123", 0, 0, 300, 20)),
+        listOf(OcrLine("1'02\"123", 180, 0, 300, 20)),
+    )
+    val mergedDraft = parse(*mergedReconciled.toTypedArray())
+    assertNull(mergedDraft.lapTimeMs)
+    assertEquals(listOf(62_123), mergedDraft.sectionSplitsMs)
+    val timeAttackHeading = parseResult("TIME ATTACK\n秋名／下り\n2'26\"052", catalog)
+    assertEquals(146_052, timeAttackHeading.lapTimeMs)
+    assertTrue(timeAttackHeading.sectionSplitsMs.isEmpty())
     val driverSnow = parseResult("DRIVER:\nSnow\n秋名／下り", catalog)
     assertEquals("Snow", driverSnow.driverName)
     assertEquals("", driverSnow.weather)

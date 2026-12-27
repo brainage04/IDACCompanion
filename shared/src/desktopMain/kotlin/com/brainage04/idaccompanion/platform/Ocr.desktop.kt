@@ -105,11 +105,12 @@ private fun prepareImage(bytes: ByteArray): ByteArray {
     } else {
         null
     }
-    val stream = ImageIO.createImageInputStream(ByteArrayInputStream(bytes)) ?: return bytes
+    val stream = ImageIO.createImageInputStream(ByteArrayInputStream(bytes))
+        ?: throw PhotoException("That photo format is not supported.")
     val readers = ImageIO.getImageReaders(stream)
     if (!readers.hasNext()) {
         stream.close()
-        return bytes
+        throw PhotoException("That photo format is not supported.")
     }
     val reader = readers.next()
     try {
@@ -127,8 +128,10 @@ private fun prepareImage(bytes: ByteArray): ByteArray {
         val out = ByteArrayOutputStream()
         ImageIO.write(displayed, "png", out)
         return out.toByteArray()
-    } catch (_: Exception) {
-        return bytes
+    } catch (e: PhotoException) {
+        throw e
+    } catch (e: Exception) {
+        throw PhotoException("That photo could not be opened.", e)
     } finally {
         reader.dispose()
         stream.close()

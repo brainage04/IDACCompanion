@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withContext
 
-private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png")
 private const val MAX_PHOTO_BYTES = 32 * 1024 * 1024
 
 private fun isPhotoFile(file: File): Boolean = file.extension.lowercase(Locale.ROOT) in PHOTO_EXTENSIONS
@@ -41,7 +41,7 @@ internal class DesktopPhotoPicker(private val owner: Frame) : PhotoPicker {
     }
 
     private suspend fun readPhoto(file: File): ByteArray {
-        if (!isPhotoFile(file)) throw PhotoException("Choose a JPEG, PNG or WebP photo.")
+        if (!isPhotoFile(file)) throw PhotoException("Choose a JPEG or PNG photo.")
         if (file.length() > MAX_PHOTO_BYTES) throw PhotoException("Choose a photo smaller than 32 MB.")
         return try {
             withContext(Dispatchers.IO) {

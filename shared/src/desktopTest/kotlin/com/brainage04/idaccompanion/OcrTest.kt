@@ -98,6 +98,14 @@ class OcrTest {
     }
 
     @Test
+    fun rejectsUnsupportedFormatsAndCorruptImages() {
+        val webp = byteArrayOf('R'.code.toByte(), 'I'.code.toByte(), 'F'.code.toByte(), 'F'.code.toByte(), 0, 0, 0, 0, 'W'.code.toByte(), 'E'.code.toByte(), 'B'.code.toByte(), 'P'.code.toByte())
+        assertFailsWith<PhotoException> { runBlocking { recognizeText(webp) } }
+        val truncated = renderResultScreen().copyOf(120)
+        assertFailsWith<PhotoException> { runBlocking { recognizeText(truncated) } }
+    }
+
+    @Test
     fun rejectsPhotosOverTheByteLimit() {
         val bytes = ByteArray(32 * 1024 * 1024 + 1)
         assertFailsWith<PhotoException> { runBlocking { recognizeText(bytes) } }
