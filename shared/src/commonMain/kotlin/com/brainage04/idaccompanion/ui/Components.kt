@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -33,8 +32,6 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -60,6 +58,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.brainage04.idaccompanion.catalog.normalizeSearch
@@ -83,9 +82,6 @@ private fun pickerKeyId(key: Any): String = when (key) {
         .joinToString("").ifEmpty { "none" }
 }
 
-val PanelShape = RoundedCornerShape(12.dp)
-private val BadgeShape = RoundedCornerShape(6.dp)
-
 @Composable
 fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, id: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -106,17 +102,16 @@ fun ClassBadge(code: String, modifier: Modifier = Modifier) {
         else -> extras.hc to extras.onHc
     }
     Row(
-        modifier.background(background, BadgeShape).padding(start = 4.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+        modifier.clip(SmallShape).background(background).padding(start = 5.dp, end = 7.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Icon(IdacIcons.routeClass(code), contentDescription = null, Modifier.size(BADGE_ICON_SIZE), tint = foreground)
-        Text(code, color = foreground, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+        Text(code, color = foreground, style = LocalArcadeType.current.badge, fontWeight = FontWeight.Bold)
     }
 }
 
-private val BADGE_ICON_SIZE = 14.dp
-private val CHIP_ICON_SIZE = 18.dp
+private val BADGE_ICON_SIZE = 13.dp
 
 @Composable
 fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}) {
@@ -124,7 +119,13 @@ fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composa
         modifier.fillMaxWidth().height(Space.field).padding(start = Space.gutter, end = Space.hairline),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() }, maxLines = 1)
+        Box(Modifier.width(5.dp).height(24.dp).background(LocalExtras.current.amber, SlantShape(3.dp)))
+        Text(
+            title.uppercase(),
+            Modifier.padding(start = 10.dp).weight(1f).semantics { heading() },
+            style = LocalArcadeType.current.display,
+            maxLines = 1,
+        )
         actions()
         ChromeButtons()
     }
@@ -132,7 +133,10 @@ fun ScreenHeader(title: String, modifier: Modifier = Modifier, actions: @Composa
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(Modifier.width(3.dp).height(12.dp).background(LocalExtras.current.amber, SlantShape(2.dp)))
+        Text(text.uppercase(), style = LocalArcadeType.current.ribbon.copy(fontSize = 11.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -154,7 +158,9 @@ fun SearchField(state: TextFieldState, placeholder: String, modifier: Modifier =
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = colors.surfaceContainer,
             unfocusedContainerColor = colors.surfaceContainer,
+            focusedBorderColor = LocalExtras.current.amber,
             unfocusedBorderColor = colors.outlineVariant,
+            cursorColor = LocalExtras.current.amber,
         ),
     )
 }
@@ -176,6 +182,11 @@ fun TextInput(
         isError = isError,
         supportingText = supporting?.let { { Text(it) } },
         shape = PanelShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = LocalExtras.current.amber,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            cursorColor = LocalExtras.current.amber,
+        ),
     )
 }
 
@@ -193,8 +204,8 @@ fun PickerField(label: String, value: String, onClick: () -> Unit, modifier: Mod
     ) {
         Row(Modifier.padding(start = Space.gutter, end = Space.tight), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                Text(value, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(label.uppercase(), style = LocalArcadeType.current.ribbon.copy(fontSize = 10.sp), color = colors.onSurfaceVariant)
+                Text(value, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = colors.onSurfaceVariant)
         }
@@ -224,11 +235,12 @@ fun PickerDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.exposeTags().widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = Space.gutter).heightIn(max = 600.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = PanelShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column(Modifier.padding(vertical = Space.gutter)) {
-                Text(title, Modifier.padding(horizontal = Space.gutter), style = MaterialTheme.typography.titleLarge)
+                SectionRibbon(title, Modifier.padding(horizontal = Space.gutter), color = LocalExtras.current.signalRed)
                 if (searchable) {
                     SearchField(search, "Search", Modifier.padding(horizontal = Space.gutter, vertical = Space.gap), role = "picker-search")
                 } else {
@@ -237,10 +249,11 @@ fun PickerDialog(
                 LazyColumn(Modifier.weight(1f, fill = false)) {
                     items(shown, key = { it.key }) { item ->
                         val selected = item.key == selectedKey
+                        val extras = LocalExtras.current
                         Surface(
                             onClick = { onPick(item.key) },
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            color = if (selected) extras.amber else Color.Transparent,
+                            contentColor = if (selected) extras.onAmber else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth().uiTag("picker-item", pickerKeyId(item.key)),
                         ) {
                             Row(
@@ -250,7 +263,13 @@ fun PickerDialog(
                                 Column(Modifier.weight(1f)) {
                                     Text(item.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     if (item.subtitle.isNotEmpty()) {
-                                        Text(item.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            item.subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (selected) extras.onAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
                                     }
                                 }
                                 if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected")
@@ -285,14 +304,13 @@ fun <T> ChipRow(
 ) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Space.tight), verticalArrangement = Arrangement.spacedBy(Space.tight), itemVerticalAlignment = Alignment.CenterVertically) {
         for (item in items) {
-            val leading = icon(item)
-            FilterChip(
+            ArcadeChip(
+                label = label(item),
                 selected = item == selected,
                 onClick = { onSelect(item) },
-                label = { Text(label(item)) },
                 enabled = enabled(item),
+                icon = icon(item),
                 modifier = Modifier.uiTag("chip", key?.let { pickerKeyId(it(item)) } ?: label(item)),
-                leadingIcon = leading?.let { vector -> { Icon(vector, contentDescription = null, Modifier.size(CHIP_ICON_SIZE)) } },
             )
         }
         trailing?.invoke()
@@ -313,7 +331,7 @@ fun EmptyState(title: String, modifier: Modifier = Modifier, body: String? = nul
 fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().padding(Space.section).uiTag("error"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text(message, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-        Button(onClick = onRetry, modifier = Modifier.padding(top = Space.gutter).uiTag("error-retry")) { Text("Try again") }
+        ArcadeButton(onClick = onRetry, modifier = Modifier.padding(top = Space.gutter).uiTag("error-retry")) { Text("Try again") }
     }
 }
 

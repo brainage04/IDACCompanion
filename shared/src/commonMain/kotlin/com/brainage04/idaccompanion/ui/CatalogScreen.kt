@@ -21,15 +21,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +47,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -79,7 +78,7 @@ import kotlinx.coroutines.CancellationException
 private val LIST_PANE_WIDTH = 420.dp
 private val THUMB_WIDTH = 64.dp
 private val THUMB_HEIGHT = 48.dp
-private val THUMB_SHAPE = RoundedCornerShape(8.dp)
+private val THUMB_SHAPE = SmallShape
 private val SIDE_BY_SIDE_MIN_WIDTH = 600.dp
 private val MAP_WIDTH = 300.dp
 private val CAR_PHOTO_WIDTH = 340.dp
@@ -166,12 +165,12 @@ private fun CatalogList(app: AppController, modifier: Modifier) {
                 icon = { code -> code?.let(IdacIcons::routeClass) },
                 trailing = if (c.filter.kind == null || c.filter.kind == EntryKind.Car) {
                     {
-                        FilterChip(
+                        ArcadeChip(
+                            label = c.filter.maker?.let { app.glossary.maker(it).render(language) } ?: "Maker",
                             selected = c.filter.maker != null,
                             onClick = { makerPicker = true },
                             modifier = Modifier.uiTag("maker"),
-                            label = { Text(c.filter.maker?.let { app.glossary.maker(it).render(language) } ?: "Maker") },
-                            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null, Modifier.size(18.dp)) },
+                            trailingIcon = Icons.Filled.ArrowDropDown,
                         )
                     }
                 } else {
@@ -222,9 +221,17 @@ private fun Thumbnail(app: AppController, entry: CatalogEntry, modifier: Modifie
 private fun CatalogRow(app: AppController, entry: CatalogEntry, selected: Boolean, onClick: () -> Unit) {
     val container = if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
     val glossary = app.glossary
-    Surface(onClick = onClick, color = container, contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth().uiTag("row", "${entry.kind.name}-${entry.id}")) {
+    val accent = LocalExtras.current.amber
+    Surface(
+        onClick = onClick,
+        color = container,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().uiTag("row", "${entry.kind.name}-${entry.id}"),
+    ) {
         Row(
-            Modifier.heightIn(min = Space.rowMinHeight).padding(horizontal = Space.gutter, vertical = Space.tight),
+            Modifier.heightIn(min = Space.rowMinHeight)
+                .drawBehind { if (selected) drawRect(accent, size = Size(4.dp.toPx(), size.height)) }
+                .padding(horizontal = Space.gutter, vertical = Space.tight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
         ) {
@@ -258,7 +265,7 @@ private fun CatalogDetail(app: AppController, entry: CatalogEntry, wide: Boolean
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Space.gutter).padding(bottom = Space.section), verticalArrangement = Arrangement.spacedBy(Space.gap)) {
             Column(verticalArrangement = Arrangement.spacedBy(Space.hairline)) {
-                Text(title.primary(language), style = MaterialTheme.typography.headlineSmall)
+                Text(title.primary(language).uppercase(), style = LocalArcadeType.current.display)
                 if (language == DisplayLanguage.Both && title.ja != title.en) {
                     Text(title.ja, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -419,7 +426,7 @@ private fun Gallery(images: ImageRepository, paths: List<String>, start: Int, on
     var requested by remember { mutableStateOf(start) }
     val index = requested.coerceIn(0, paths.lastIndex)
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.exposeTags().widthIn(max = GALLERY_MAX_WIDTH).fillMaxWidth().padding(Space.gutter), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(Modifier.exposeTags().widthIn(max = GALLERY_MAX_WIDTH).fillMaxWidth().padding(Space.gutter), shape = PanelShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Column(Modifier.padding(Space.gap), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
                 RemoteImage(images, paths[index], null, Modifier.fillMaxWidth().aspectRatio(PHOTO_ASPECT), ContentScale.Fit, missing = { MissingImage(IdacIcons.Course) })
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -454,7 +461,7 @@ private fun InlineLeaderboard(app: AppController, entry: CatalogEntry) {
                 Loadable.Loading -> Box(Modifier.fillMaxWidth().height(INLINE_LOADING_HEIGHT), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 is Loadable.Failed -> Column(Modifier.fillMaxWidth().padding(Space.gutter), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(board.message, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                    Button(onClick = { app.courseBoard.show(RankingQuery.TimeAttack(entry.id, null, null), force = true) }, Modifier.padding(top = Space.gap)) { Text("Try again") }
+                    ArcadeButton(onClick = { app.courseBoard.show(RankingQuery.TimeAttack(entry.id, null, null), force = true) }, Modifier.padding(top = Space.gap)) { Text("Try again") }
                 }
                 is Loadable.Ready -> {
                     val records = board.value.records
@@ -547,7 +554,7 @@ private fun CarDetail(app: AppController, entry: CatalogEntry) {
             key = { "board$it" },
         )
     }
-    Button(onClick = { adding = true }, modifier = Modifier.uiTag("add-to-garage")) { Text("Add to garage") }
+    ArcadeButton(onClick = { adding = true }, modifier = Modifier.uiTag("add-to-garage")) { Text("Add to garage") }
     if (paints.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
             SectionLabel("Paint colors (${paints.size})")

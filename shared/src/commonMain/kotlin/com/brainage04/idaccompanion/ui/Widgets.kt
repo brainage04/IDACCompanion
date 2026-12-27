@@ -1,6 +1,8 @@
 package com.brainage04.idaccompanion.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -68,10 +69,11 @@ val LocalChrome = compositionLocalOf<Chrome?> { null }
 @Composable
 fun ChromeButtons() {
     val chrome = LocalChrome.current ?: return
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = chrome.onBack, enabled = chrome.canGoBack, modifier = Modifier.uiTag("nav-back")) { Icon(IdacIcons.ChevronLeft, contentDescription = "Back") }
-        IconButton(onClick = chrome.onForward, enabled = chrome.canGoForward, modifier = Modifier.uiTag("nav-forward")) { Icon(IdacIcons.ChevronRight, contentDescription = "Forward") }
-        IconButton(onClick = chrome.onSettings, modifier = Modifier.uiTag("settings")) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
+    val plate = MaterialTheme.colorScheme.surfaceContainerHigh
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        IconButton(onClick = chrome.onBack, enabled = chrome.canGoBack, modifier = Modifier.uiTag("nav-back").background(plate, SmallShape)) { Icon(IdacIcons.ChevronLeft, contentDescription = "Back") }
+        IconButton(onClick = chrome.onForward, enabled = chrome.canGoForward, modifier = Modifier.uiTag("nav-forward").background(plate, SmallShape)) { Icon(IdacIcons.ChevronRight, contentDescription = "Forward") }
+        IconButton(onClick = chrome.onSettings, modifier = Modifier.uiTag("settings").background(plate, SmallShape)) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
     }
 }
 
@@ -142,11 +144,12 @@ fun SettingsDialog(settings: SettingsController, zoomEnabled: Boolean, onDismiss
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.exposeTags().widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = Space.gutter).heightIn(max = 640.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = PanelShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column(Modifier.padding(Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-                Text("Settings", style = MaterialTheme.typography.titleLarge)
+                SectionRibbon("Settings", color = LocalExtras.current.signalRed)
                 SectionLabel("Game text")
                 ChipRow(DisplayLanguage.entries, settings.language, DisplayLanguage::label, settings::selectLanguage)
                 Text(
@@ -157,9 +160,9 @@ fun SettingsDialog(settings: SettingsController, zoomEnabled: Boolean, onDismiss
                 if (zoomEnabled) {
                     SectionLabel("Zoom")
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
-                        OutlinedButton(onClick = { settings.zoomBy(-1) }, enabled = settings.zoom > Zoom.MIN, modifier = Modifier.uiTag("zoom-out")) { Text("−") }
-                        Text("${Zoom.percent(settings.zoom)}%", Modifier.widthIn(min = ZOOM_READOUT_WIDTH), style = MaterialTheme.typography.titleMedium.merge(NumericStyle))
-                        OutlinedButton(onClick = { settings.zoomBy(1) }, enabled = settings.zoom < Zoom.MAX, modifier = Modifier.uiTag("zoom-in")) { Text("+") }
+                        ArcadePlateButton("−", { settings.zoomBy(-1) }, Modifier.uiTag("zoom-out"), enabled = settings.zoom > Zoom.MIN, background = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)
+                        Text("${Zoom.percent(settings.zoom)}%", Modifier.widthIn(min = ZOOM_READOUT_WIDTH), style = LocalArcadeType.current.number)
+                        ArcadePlateButton("+", { settings.zoomBy(1) }, Modifier.uiTag("zoom-in"), enabled = settings.zoom < Zoom.MAX, background = MaterialTheme.colorScheme.surfaceContainerHighest, contentColor = MaterialTheme.colorScheme.onSurface)
                         TextButton(onClick = settings::resetZoom, enabled = settings.zoom != Zoom.DEFAULT, modifier = Modifier.uiTag("zoom-reset")) { Text("Reset") }
                     }
                     Text("Ctrl and +, − or 0, or Ctrl with the mouse wheel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
