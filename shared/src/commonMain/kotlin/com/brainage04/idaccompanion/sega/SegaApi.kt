@@ -10,6 +10,8 @@ import com.brainage04.idaccompanion.platform.nfkc
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 const val SEGA_RANKING_BASE_URL = "https://initiald.sega.jp/inidac/json/ranking/v1"
@@ -105,6 +107,7 @@ class SegaApi(
 
     /** Files SEGA answered 404 for, and when. A combination with no file is not asked for again within the fresh window. */
     private val notFound = HashMap<String, Long>()
+    private val locks = HashMap<String, Mutex>()
 
     fun clearCache() {
         memory.clear()
@@ -212,27 +215,31 @@ class SegaApi(
 
     private suspend fun <T : Any> load(file: String, refresh: Boolean, parse: (url: String, bytes: ByteArray) -> T): T {
         if (!refresh) lookup(file, parse)?.takeIf { it.fresh }?.let { return it.value }
-        val url = "$baseUrl/$file"
-        if (!refresh && notFound[file]?.let { now() - it < FRESH_WINDOW_MS } == true) throw SegaException.NotFound(url)
-        val response = fetcher.get(url)
-        when {
-            response.status == 404 -> {
-                notFound[file] = now()
-                throw SegaException.NotFound(url)
+        val lock = locks.getOrPut(file) { Mutex() }
+        return lock.withLock {
+            if (!refresh) lookup(file, parse)?.takeIf { it.fresh }?.let { return@withLock it.value }
+            val url = "$baseUrl/$file"
+            if (!refresh && notFound[file]?.let { now() - it < FRESH_WINDOW_MS } == true) throw SegaException.NotFound(url)
+            val response = fetcher.get(url)
+            when {
+                response.status == 404 -> {
+                    notFound[file] = now()
+                    throw SegaException.NotFound(url)
+                }
+                response.status != 200 -> throw SegaException.Http(url, response.status)
             }
-            response.status != 200 -> throw SegaException.Http(url, response.status)
+            val value = parse(url, response.body)
+            val savedAt = now()
+            notFound.remove(file)
+            remember(file, Entry(savedAt, value))
+            try {
+                disk?.write(file, response.body, savedAt)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The copy on disk only speeds up the next start; a full or read-only disk must not fail a load that worked.
+            }
+            value
         }
-        val value = parse(url, response.body)
-        val savedAt = now()
-        notFound.remove(file)
-        remember(file, Entry(savedAt, value))
-        try {
-            disk?.write(file, response.body, savedAt)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // The copy on disk only speeds up the next start; a full or read-only disk must not fail a load that worked.
-        }
-        return value
     }
 }

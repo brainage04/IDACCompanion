@@ -2,12 +2,22 @@
 
 package com.brainage04.idaccompanion
 
+import androidx.compose.runtime.snapshots.Snapshot
+import com.brainage04.idaccompanion.app.AppController
+import com.brainage04.idaccompanion.app.LaunchOptions
+import com.brainage04.idaccompanion.app.Tab
+import com.brainage04.idaccompanion.garage.FileGarageRepository
 import com.brainage04.idaccompanion.platform.FetchResult
 import com.brainage04.idaccompanion.platform.Fetcher
 import com.brainage04.idaccompanion.platform.TextStore
+import com.brainage04.idaccompanion.sega.ImageRepository
+import com.brainage04.idaccompanion.sega.RankingBoard
 import com.brainage04.idaccompanion.sega.RankingQuery
+import com.brainage04.idaccompanion.sega.RankingRecord
 import com.brainage04.idaccompanion.sega.SEGA_RANKING_BASE_URL
 import com.brainage04.idaccompanion.sega.SegaApi
+import com.brainage04.idaccompanion.sega.SegaJson
+import com.brainage04.idaccompanion.tracking.DriverMatcher
 import com.brainage04.idaccompanion.tracking.DriverProfile
 import com.brainage04.idaccompanion.tracking.Friend
 import com.brainage04.idaccompanion.tracking.TrackingController
@@ -22,6 +32,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class TrackingControllerTest {
@@ -320,6 +331,69 @@ class TrackingControllerTest {
         assertNull(crew.problem)
         assertFalse(crew.canRefresh)
         assertTrue(crew.hits.isEmpty())
+    }
+
+    @Test
+    fun trackingKeepsTheFastestDuplicateRecordForTheSameDriver() {
+        val matcher = DriverMatcher(TrackingSettings(friends = listOf(Friend("Player1"))))
+        val board = RankingBoard(
+            query = RankingQuery.TimeAttack(12, null, null),
+            calcDate = "2026/12/21",
+            records = listOf(
+                RankingRecord(1, "Player1", "", "3:03.000", 183_000, null, "FD3S", null, "2026/12/21 10:00:00", "winner"),
+                RankingRecord(5, "Player1", "", "3:05.000", 185_000, null, "AE86", null, "2026/12/21 11:00:00", "slower"),
+                RankingRecord(9, "Player1", "", "3:03.000", 183_000, null, "RX7", null, "2026/12/21 12:00:00", "worse-rank"),
+            ),
+        )
+        val hit = matcher.bests(12, "秋名／下り", board).single()
+        assertEquals(1, hit.rank)
+        assertEquals(183_000, hit.timeMs)
+        assertEquals("winner", hit.titleId)
+        assertEquals("FD3S", hit.carName)
+        assertEquals("2026/12/21 10:00:00", hit.updatedAt)
+    }
+
+    @Test
+    fun startupSharesOneCourseListRequestBetweenRankingsAndCrew() = runTest {
+        val base = RecordedFetcher(sampleFiles())
+        val calls = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        val fetcher = object : Fetcher {
+            override suspend fun get(url: String): FetchResult {
+                calls += url
+                if (url.endsWith("/const.json")) gate.await()
+                return base.get(url)
+            }
+        }
+        val saved = SegaJson.encodeToString(
+            TrackingSettings.serializer(),
+            TrackingSettings(friends = listOf(Friend("Player1"))),
+        )
+        AppController(
+            scope = backgroundScope,
+            catalog = catalog,
+            glossary = glossary,
+            api = SegaApi(fetcher),
+            garageRepository = FileGarageRepository(MemoryStore()),
+            settingsStore = MemoryStore(),
+            trackingStore = MemoryStore(saved),
+            trackingResults = MemoryStore(),
+            images = ImageRepository(RecordedFetcher(emptyMap())),
+            options = LaunchOptions(tab = Tab.Crew),
+        )
+        repeat(3) {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+        assertEquals(1, calls.count { it.endsWith("/const.json") })
+        gate.complete(Unit)
+        repeat(4) {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+        assertEquals(1, calls.count { it.endsWith("/const.json") })
     }
 
     @Test
