@@ -63,6 +63,20 @@ class GarageController(
         }
     }
 
+    /** Re-reads the garage file, for when another activity instance saved a newer best. */
+    fun reload() {
+        if (!loaded) return
+        scope.launch {
+            try {
+                garage = repository.load()
+                problem = null
+            } catch (e: GarageUnreadableException) {
+                problem = e.message
+            }
+            refreshGaps()
+        }
+    }
+
     fun setProfile(profile: Profile) = mutate { it.withProfile(profile) }
 
     fun addCar(carId: Int, styleClass: String, nickname: String, notes: String) = mutate { it.addCar(carId, styleClass, nickname, notes) }

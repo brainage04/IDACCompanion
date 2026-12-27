@@ -9,6 +9,8 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer as MlKitTextRecognizer
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.brainage04.idaccompanion.scan.OcrLine
+import com.brainage04.idaccompanion.scan.reconcileOcrLines
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -31,10 +33,9 @@ suspend fun recognizeText(bytes: ByteArray): List<String> {
     }
     return try {
         val image = InputImage.fromBitmap(bitmap, 0)
-        val lines = linkedSetOf<String>()
-        lines.addAll(readLines(image, TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)))
-        lines.addAll(readLines(image, TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())))
-        lines.toList()
+        val primary = readLines(image, TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS))
+        val secondary = readLines(image, TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()))
+        reconcileOcrLines(primary, secondary)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -42,8 +43,13 @@ suspend fun recognizeText(bytes: ByteArray): List<String> {
     }
 }
 
-private suspend fun readLines(image: InputImage, client: MlKitTextRecognizer): List<String> = try {
-    client.process(image).await().textBlocks.flatMap { block -> block.lines.map { line -> line.text } }
+private suspend fun readLines(image: InputImage, client: MlKitTextRecognizer): List<OcrLine> = try {
+    client.process(image).await().textBlocks.flatMap { block ->
+        block.lines.map { line ->
+            val box = line.boundingBox
+            OcrLine(line.text, box?.left ?: 0, box?.top ?: 0, box?.right ?: 0, box?.bottom ?: 0)
+        }
+    }
 } finally {
     client.close()
 }

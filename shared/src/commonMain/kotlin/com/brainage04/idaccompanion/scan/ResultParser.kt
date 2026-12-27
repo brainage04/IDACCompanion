@@ -50,7 +50,7 @@ private fun timeMs(match: MatchResult): Int? {
 }
 private val goal = Regex("""ゴール|\b(?:goal|lap|total)\s*time\b""", RegexOption.IGNORE_CASE)
 private val timer = Regex("""タイム|\btime\b""", RegexOption.IGNORE_CASE)
-private val section = Regex("""セクション|\b(?:sections?|splits?)\b""", RegexOption.IGNORE_CASE)
+private val section = Regex("""セクション|\b(?:sections?|splits?)\s*\d*\b""", RegexOption.IGNORE_CASE)
 private val otherTime = Regex("""自己ベスト|ベストタイム|\b(?:best|record|gap|ghost)\b""", RegexOption.IGNORE_CASE)
 private val gradeToken = Regex("""(?<![\p{L}\d])[A-Za-z]\d(?![\p{L}\d])""")
 private val carCode = Regex("""\(([a-zA-Z0-9-]*\d[a-zA-Z0-9-]*)\)""")
@@ -183,7 +183,7 @@ fun ScanDraft.courseId(catalog: Catalog): Int? {
     if (location.isEmpty()) return null
     val route = parseDirection(direction.ifEmpty { course })
     val condition = parseWeather(weather.ifEmpty { course })
-    return catalog.search(CatalogFilter(location, EntryKind.Course)).firstOrNull { entry ->
+    val matches = catalog.search(CatalogFilter(location, EntryKind.Course)).filter { entry ->
         val name = CourseName.parse(entry.titleJa)
         val matchesLocation = normalizeSearch(name.location) == location || normalizeSearch(entry.text(StrKey.LOCATION_EN)) == location
         matchesLocation && (route.isEmpty() || name.direction == route) && when (condition) {
@@ -191,7 +191,8 @@ fun ScanDraft.courseId(catalog: Catalog): Int? {
             "" -> !routeSeparator.containsMatchIn(course) || name.weather == Weather.Clear
             else -> name.weather.jp == condition
         }
-    }?.id
+    }
+    return matches.singleOrNull()?.id
 }
 
 fun ScanDraft.carId(catalog: Catalog): Int? {

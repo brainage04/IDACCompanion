@@ -113,41 +113,43 @@ class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker 
         }
     }
 
-    private fun InputStream.readImage(): ByteArray {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-        while (true) {
-            val count = read(buffer)
-            if (count < 0) return output.toByteArray()
-            if (output.size() + count > MAX_PHOTO_BYTES) throw PhotoException("Choose a photo under 32 MB.")
-            output.write(buffer, 0, count)
-        }
-    }
-
     private fun uriReader(uri: Uri): suspend () -> ByteArray = {
-        readPhoto {
-            activity.contentResolver.openInputStream(uri)?.use { stream -> stream.readImage() }
+        readPhotoBytes {
+            activity.contentResolver.openInputStream(uri)
                 ?: throw PhotoException("That photo could not be opened.")
         }
     }
 
     private fun fileReader(file: File): suspend () -> ByteArray = {
         try {
-            readPhoto { file.inputStream().use { it.readImage() } }
+            readPhotoBytes { file.inputStream() }
         } finally {
             file.delete()
         }
     }
+}
 
-    private suspend fun readPhoto(read: () -> ByteArray): ByteArray = try {
-        val bytes = withContext(Dispatchers.IO) { read() }
-        if (bytes.isEmpty()) throw PhotoException("That photo is empty.")
-        bytes
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: PhotoException) {
-        throw e
-    } catch (e: Exception) {
-        throw PhotoException("That photo could not be opened.", e)
+internal fun readLimitedPhoto(input: InputStream, maxBytes: Int = MAX_PHOTO_BYTES): ByteArray {
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    input.use { stream ->
+        while (true) {
+            val count = stream.read(buffer)
+            if (count < 0) return output.toByteArray()
+            if (output.size() + count > maxBytes) throw PhotoException("Choose a photo under 32 MB.")
+            output.write(buffer, 0, count)
+        }
     }
+}
+
+internal suspend fun readPhotoBytes(maxBytes: Int = MAX_PHOTO_BYTES, read: () -> InputStream): ByteArray = try {
+    val bytes = withContext(Dispatchers.IO) { readLimitedPhoto(read(), maxBytes) }
+    if (bytes.isEmpty()) throw PhotoException("That photo is empty.")
+    bytes
+} catch (e: CancellationException) {
+    throw e
+} catch (e: PhotoException) {
+    throw e
+} catch (e: Exception) {
+    throw PhotoException("That photo could not be opened.", e)
 }

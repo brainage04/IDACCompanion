@@ -1,9 +1,11 @@
 package com.brainage04.idaccompanion
 
+import com.brainage04.idaccompanion.scan.OcrLine
 import com.brainage04.idaccompanion.scan.ScanDraft
 import com.brainage04.idaccompanion.scan.carId
 import com.brainage04.idaccompanion.scan.courseId
 import com.brainage04.idaccompanion.scan.parseResult
+import com.brainage04.idaccompanion.scan.reconcileOcrLines
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -186,6 +188,45 @@ class ResultParserTest {
         )
         assertEquals(201_558, withRecord.lapTimeMs)
         assertEquals(listOf(62_123), withRecord.sectionSplitsMs)
+
+        val numberedMissing = parse(
+            "SECTION1 1'02\"123",
+            "SECTION2 2'03\"456",
+        )
+        assertNull(numberedMissing.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), numberedMissing.sectionSplitsMs)
+
+        val numberedCropped = parse(
+            "SECTION1 1'02\"123",
+            "SPLIT2 2'03\"456",
+            "ゴールタイム 3'21\"6Té",
+        )
+        assertNull(numberedCropped.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), numberedCropped.sectionSplitsMs)
+    }
+
+    @Test
+    fun `overlapping dual recognizer readings collapse to one finish time`() {
+        val primary = listOf(OcrLine("Goal Time 226\"O52", 0, 0, 200, 20))
+        val secondary = listOf(
+            OcrLine("Goal Time 2'26\"052", 2, 1, 198, 19),
+            OcrLine("セクション", 0, 40, 100, 60),
+        )
+        val lines = reconcileOcrLines(primary, secondary)
+        assertEquals(listOf("Goal Time 226\"O52", "セクション"), lines)
+        val draft = parse(*lines.toTypedArray())
+        assertEquals(146_052, draft.lapTimeMs)
+        assertEquals(emptyList(), draft.sectionSplitsMs)
+    }
+
+    @Test
+    fun `a bare location does not select one of several leaderboard variants`() {
+        assertNull(parse("コース 秋名", "ゴールタイム 3'21\"558").courseId(catalog))
+        assertNull(parse("秋名").courseId(catalog))
+        assertEquals(
+            courseIdByName("秋名（雪）／下り"),
+            parse("コース 秋名", "天候 雪", "ルート 下り", "ゴールタイム 3'21\"558").courseId(catalog),
+        )
     }
 
     @Test
