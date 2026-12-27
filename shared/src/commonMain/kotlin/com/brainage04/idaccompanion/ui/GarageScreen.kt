@@ -1,5 +1,6 @@
 package com.brainage04.idaccompanion.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -23,24 +24,18 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.brainage04.idaccompanion.platform.exposeTags
@@ -135,16 +131,14 @@ fun GarageScreen(app: AppController, wide: Boolean, modifier: Modifier = Modifie
                 } else {
                     ProfileCard(g, { isEditingProfile = true }, Modifier.padding(horizontal = Space.gutter))
                 }
-                SingleChoiceSegmentedButtonRow(Modifier.then(if (layout.roomy) Modifier.padding(start = Space.gutter).widthIn(max = SEGMENTS_MAX_WIDTH) else Modifier.fillMaxWidth().padding(horizontal = Space.gutter))) {
-                    GarageSection.entries.forEachIndexed { index, entry ->
-                        SegmentedButton(
-                            selected = g.section == entry,
-                            onClick = { g.section = entry },
-                            modifier = Modifier.uiTag("section", entry.label),
-                            shape = SegmentedButtonDefaults.itemShape(index, GarageSection.entries.size),
-                        ) { Text(entry.label) }
-                    }
-                }
+                ArcadeSegments(
+                    items = GarageSection.entries,
+                    selected = g.section,
+                    label = { it.label },
+                    onSelect = { g.section = it },
+                    modifier = if (layout.roomy) Modifier.padding(start = Space.gutter).widthIn(max = SEGMENTS_MAX_WIDTH) else Modifier.fillMaxWidth().padding(horizontal = Space.gutter),
+                    tagRole = "section",
+                )
                 Box(Modifier.weight(1f)) {
                     when (g.section) {
                         GarageSection.Times -> TimesSection(app, layout)
@@ -163,10 +157,11 @@ private val SEGMENTS_MAX_WIDTH = 480.dp
 
 @Composable
 private fun StatTile(label: String, value: String, modifier: Modifier) {
+    val arcade = LocalArcadeType.current
     Panel(modifier.widthIn(min = STAT_TILE_MIN_WIDTH)) {
-        Column(Modifier.padding(Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.hairline)) {
-            Text(value, style = MaterialTheme.typography.headlineSmall.merge(NumericStyle))
-            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.padding(horizontal = Space.gutter, vertical = Space.gap), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label.uppercase(), style = arcade.ribbon.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(value, style = arcade.numberBig, color = MaterialTheme.colorScheme.primary, maxLines = 1)
         }
     }
 }
@@ -174,13 +169,42 @@ private fun StatTile(label: String, value: String, modifier: Modifier) {
 @Composable
 private fun ProfileCard(g: GarageController, onEdit: () -> Unit, modifier: Modifier) {
     val profile = g.garage.profile
-    Panel(modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = Space.gutter, top = Space.tight, bottom = Space.tight, end = Space.tight), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(profile.playerName.ifBlank { "Player name not set" }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(profile.cardNote.ifBlank { "No Aime card note" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val extras = LocalExtras.current
+    val arcade = LocalArcadeType.current
+    val name = profile.playerName.ifBlank { "Player name not set" }
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = PanelShape,
+        color = extras.paper,
+        contentColor = extras.onPaper,
+        border = BorderStroke(1.dp, extras.onPaper.copy(alpha = 0.35f)),
+    ) {
+        Row(
+            Modifier.padding(start = Space.gap, top = Space.tight, bottom = Space.tight, end = Space.tight),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+        ) {
+            Box(Modifier.size(46.dp).clip(SmallShape).background(extras.onPaper), contentAlignment = Alignment.Center) {
+                Text(name.take(1).uppercase(), style = arcade.numberBig, color = extras.amber)
             }
-            TextButton(onClick = onEdit, enabled = g.problem == null, modifier = Modifier.uiTag("edit-profile")) { Text("Edit") }
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, color = extras.onPaper, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    profile.cardNote.ifBlank { "No Aime card note" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extras.onPaper.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ArcadePlateButton(
+                label = "Edit",
+                onClick = onEdit,
+                enabled = g.problem == null,
+                modifier = Modifier.uiTag("edit-profile"),
+                background = extras.onPaper,
+                contentColor = extras.amber,
+            )
         }
     }
 }
@@ -199,9 +223,9 @@ private fun ProfileDialog(g: GarageController, onDismiss: () -> Unit) {
 private fun SectionBar(count: String, actionLabel: String, onAction: () -> Unit, enabled: Boolean) {
     Row(Modifier.fillMaxWidth().heightIn(min = ACTIONS_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
         SectionLabel(count, Modifier.weight(1f))
-        Button(onClick = onAction, enabled = enabled, modifier = Modifier.uiTag("section-action", actionLabel)) {
+        ArcadeButton(onClick = onAction, enabled = enabled, modifier = Modifier.uiTag("section-action", actionLabel)) {
             Icon(Icons.Filled.Add, contentDescription = null)
-            Text(actionLabel, Modifier.padding(start = Space.tight))
+            Text(actionLabel)
         }
     }
 }
@@ -234,7 +258,7 @@ private fun GarageCarCard(app: AppController, car: GarageCar, modifier: Modifier
                 app.images,
                 SegaImages.carFront(car.carId, 0),
                 null,
-                Modifier.size(CAR_THUMB_WIDTH, CAR_THUMB_HEIGHT).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                Modifier.size(CAR_THUMB_WIDTH, CAR_THUMB_HEIGHT).clip(SmallShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 missing = { MissingImage(IdacIcons.Car) },
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -292,7 +316,7 @@ private fun BestCard(app: AppController, best: PersonalBest, modifier: Modifier)
                 IconButton(onClick = { g.removeBest(best.id) }, enabled = g.problem == null, modifier = Modifier.uiTag("remove-time", best.id.toString())) { Icon(Icons.Filled.Delete, contentDescription = "Remove time") }
             }
             Row(Modifier.padding(top = Space.tight, end = Space.gutter), verticalAlignment = Alignment.Bottom) {
-                Text(LapTime.format(best.timeMs), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall.merge(NumericStyle))
+                Text(LapTime.format(best.timeMs), Modifier.weight(1f), style = LocalArcadeType.current.numberBig)
                 Text(best.recordedOn, style = MaterialTheme.typography.bodySmall.merge(NumericStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (best.note.isNotBlank()) {
@@ -334,8 +358,8 @@ private fun GapRow(label: String, boardTime: String, gap: String, faster: Boolea
         Text(boardTime, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.merge(NumericStyle))
         Text(
             gap,
-            style = MaterialTheme.typography.titleMedium.merge(NumericStyle),
-            color = if (faster) LocalExtras.current.faster else MaterialTheme.colorScheme.onSurface,
+            style = LocalArcadeType.current.number,
+            color = if (faster) LocalExtras.current.faster else LocalExtras.current.cyan,
             textAlign = TextAlign.End,
         )
     }
@@ -389,13 +413,13 @@ private fun StyleChecklist(app: AppController, layout: GarageLayout, header: @Co
                     Row(Modifier.padding(start = Space.gap), horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
                         for (code in car.classCodes) {
                             val styleId = styleIdOf(car.id, code)
-                            FilterChip(
+                            ArcadeChip(
+                                label = code,
                                 selected = styleId in g.garage.unlockedStyles,
                                 onClick = { g.toggleStyle(styleId) },
-                                label = { Text(code) },
                                 enabled = g.problem == null,
+                                icon = IdacIcons.routeClass(code),
                                 modifier = Modifier.uiTag("style", styleId.toString()),
-                                leadingIcon = { Icon(IdacIcons.routeClass(code), contentDescription = null, Modifier.size(CHIP_ICON)) },
                             )
                         }
                     }
@@ -552,15 +576,16 @@ private fun FormDialog(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             Modifier.exposeTags().widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = Space.gutter).heightIn(max = 640.dp),
-            shape = RoundedCornerShape(16.dp),
+            shape = PanelShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column(Modifier.padding(Space.gutter), verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
+                SectionRibbon(title, color = LocalExtras.current.signalRed)
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.gap)) { content() }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDismiss, modifier = Modifier.uiTag("dialog-cancel")) { Text("Cancel") }
-                    Button(onClick = onConfirm, enabled = enabled, modifier = Modifier.padding(start = Space.tight).uiTag("dialog-confirm")) { Text(confirmLabel) }
+                    ArcadeButton(onClick = onConfirm, enabled = enabled, modifier = Modifier.padding(start = Space.tight).uiTag("dialog-confirm")) { Text(confirmLabel) }
                 }
             }
         }

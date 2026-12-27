@@ -39,6 +39,8 @@ object IdacIcons {
     val Course: ImageVector by lazy { outline("Course", "M6 21C6 16 15 16 15 12C15 8 7 8 9 3M12.5 21C12.5 17 19 16 19 12C19 9 13 8 14.5 3") }
     val Music: ImageVector by lazy { outline("Music", "M9 18V5L19 3V16M9 18A2.5 2.5 0 1 1 4 18A2.5 2.5 0 1 1 9 18ZM19 16A2.5 2.5 0 1 1 14 16A2.5 2.5 0 1 1 19 16Z") }
     val Gauge: ImageVector by lazy { outline("Gauge", "M4.5 17A8.5 8.5 0 1 1 19.5 17M12 13L16 8.5") }
+    val CatalogIcon: ImageVector by lazy { outline("Catalog", "M5 4H19V20H5ZM9 4V20M12 8.5H16M12 12.5H16") }
+    val GarageIcon: ImageVector by lazy { outline("Garage", "M3 20V9L12 4L21 9V20ZM7 20V12H17V20M7 16H17") }
     val ChevronLeft: ImageVector by lazy { outline("ChevronLeft", "M15 5L8 12L15 19") }
     val ChevronRight: ImageVector by lazy { outline("ChevronRight", "M9 5L16 12L9 19") }
 

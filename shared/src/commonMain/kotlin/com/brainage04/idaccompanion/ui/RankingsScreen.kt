@@ -1,5 +1,6 @@
 package com.brainage04.idaccompanion.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,9 +29,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -43,6 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -143,16 +145,14 @@ private fun FilterSummary(r: RankingsController, data: ConstData, glossary: Glos
 @Composable
 private fun RankingFilters(r: RankingsController, data: ConstData, glossary: Glossary, onPick: (RankingFilter) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            RankingMode.entries.forEachIndexed { index, mode ->
-                SegmentedButton(
-                    selected = r.mode == mode,
-                    onClick = { r.mode = mode },
-                    modifier = Modifier.uiTag("mode", mode.label),
-                    shape = SegmentedButtonDefaults.itemShape(index, RankingMode.entries.size),
-                ) { Text(mode.label) }
-            }
-        }
+        ArcadeSegments(
+            items = RankingMode.entries,
+            selected = r.mode,
+            label = { it.label },
+            onSelect = { r.mode = it },
+            modifier = Modifier.fillMaxWidth(),
+            tagRole = "mode",
+        )
         if (r.mode == RankingMode.TimeAttack) TimeAttackFilters(r, data, glossary, onPick) else EventFilters(r, data, glossary, onPick)
     }
 }
@@ -302,23 +302,30 @@ private fun BoardList(r: RankingsController, board: RankingBoard, images: ImageR
 @Composable
 internal fun RankingRow(record: RankingRecord, leaderMs: Int?, kind: ScoreKind, images: ImageRepository) {
     val extras = LocalExtras.current
-    val rankColor = when (record.rank) {
+    val cs = MaterialTheme.colorScheme
+    val arcade = LocalArcadeType.current
+    val plateColor = when (record.rank) {
         1 -> extras.gold
         2 -> extras.silver
         3 -> extras.bronze
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> null
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = Space.rowMinHeight).padding(horizontal = Space.gutter, vertical = Space.tight),
+        Modifier.fillMaxWidth().heightIn(min = Space.rowMinHeight)
+            .drawBehind { if (plateColor != null) drawRect(plateColor, size = Size(3.dp.toPx(), size.height)) }
+            .padding(horizontal = Space.gutter, vertical = Space.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            record.rank.toString(),
-            Modifier.width(RANK_COLUMN_WIDTH),
-            style = MaterialTheme.typography.titleMedium.merge(NumericStyle),
-            color = rankColor,
-            fontWeight = if (record.rank <= 3) FontWeight.Bold else FontWeight.Medium,
-        )
+        Box(
+            Modifier.width(RANK_COLUMN_WIDTH).height(30.dp).clip(SmallShape).background(plateColor ?: Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                record.rank.toString(),
+                style = arcade.number,
+                color = if (plateColor != null) Color(0xFF14110A) else cs.onSurfaceVariant,
+            )
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             // The banner moves under the name when a narrow screen has no room beside it.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.tight), verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -336,15 +343,15 @@ internal fun RankingRow(record: RankingRecord, leaderMs: Int?, kind: ScoreKind, 
         Spacer(Modifier.width(Space.gap))
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val main = if (kind == ScoreKind.LapTime) LapTime.format(record.timeMs ?: 0) else groupDigits(record.points ?: 0)
-            Text(main, style = MaterialTheme.typography.titleMedium.merge(NumericStyle), textAlign = TextAlign.End)
+            Text(main, style = arcade.number, textAlign = TextAlign.End)
             if (kind == ScoreKind.LapTime && leaderMs != null && record.rank > 1 && record.timeMs != null) {
                 Text(
                     LapTime.formatGap(record.timeMs - leaderMs),
                     style = MaterialTheme.typography.bodySmall.merge(NumericStyle),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = extras.cyan,
                 )
             }
-            Text(record.updatedAt.substringBefore(' '), style = MaterialTheme.typography.labelSmall.merge(NumericStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(record.updatedAt.substringBefore(' '), style = MaterialTheme.typography.labelSmall.merge(NumericStyle), color = cs.onSurfaceVariant)
         }
     }
 }
