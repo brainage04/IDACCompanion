@@ -795,10 +795,18 @@ class ResultParserTest {
     val farSplitEvidence = parse(*spanningFarSplits.toTypedArray())
     assertEquals(201_558, farSplitEvidence.lapTimeMs)
     assertEquals(listOf(62_123, 123_456), farSplitEvidence.sectionSplitsMs)
-    val croppedMergeLabel = reconcileOcrLines(
-        listOf(OcrLine("Goal Time 2'26\"6Té", 0, 0, 200, 20)),
-        listOf(OcrLine("1'02\"123 2'26\"6Té", 0, 0, 260, 20)),
-    )
+        for ((primary, secondary) in listOf(
+            listOf(OcrLine("3'21\"558", 100, 0, 200, 20)) to listOf(OcrLine("ゴールタイム 3'21\"55B", 0, 0, 200, 20)),
+            listOf(OcrLine("ゴールタイム 3'21\"55B", 0, 0, 200, 20)) to listOf(OcrLine("3'21\"558", 100, 0, 200, 20)),
+        )) {
+            val complementary = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+            assertEquals(201_558, complementary.lapTimeMs)
+            assertTrue(complementary.sectionSplitsMs.isEmpty())
+        }
+        val croppedMergeLabel = reconcileOcrLines(
+            listOf(OcrLine("Goal Time 2'26\"6Té", 0, 0, 200, 20)),
+            listOf(OcrLine("1'02\"123 2'26\"6Té", 0, 0, 260, 20)),
+        )
     val croppedMergeDraft = parse(*croppedMergeLabel.toTypedArray())
     assertNull(croppedMergeDraft.lapTimeMs)
     assertEquals(listOf(62_123), croppedMergeDraft.sectionSplitsMs)

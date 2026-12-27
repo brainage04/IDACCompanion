@@ -125,7 +125,12 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
     val finishMs = finishLine?.let { ocrFinishTime(it.text) }
     val finishLabel = finishLine?.let { ocrLineLabel(it.text) }
     if (finishLine != null && best != finishLine) {
-        if (finishMs == null) return listOf(finishLine, best)
+        if (finishMs == null) {
+            if (finishLabel != null && ocrWholeTimeMs(best.text) != null && ocrValidTimeCount(finishLine.text) == 0) {
+                return listOf(labelled(best, finishLabel))
+            }
+            return listOf(finishLine, best)
+        }
         if (finishLabel != null) {
             val labelledText = ocrLabelTimeToken(best.text, finishLabel, finishMs)
             if (labelledText != null) return listOf(best.copy(text = labelledText))
