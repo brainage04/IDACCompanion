@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.json.Json
 
-private const val LOAD_LIMIT_MS = 120_000L
+private const val LOAD_LIMIT_MS = 55_000L
 private const val WINDOW_WIDTH = 1600
 private const val WINDOW_HEIGHT = 900
 

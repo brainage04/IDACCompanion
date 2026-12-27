@@ -70,6 +70,8 @@ fun patchSkikoTask(taskName: String, buildType: String) = tasks.register<Exec>(t
 
 val patchSkikoRelease = patchSkikoTask("patchSkikoForNixosRelease", "main-release")
 val patchSkikoMain = patchSkikoTask("patchSkikoForNixos", "main")
+// AOT training launches the desktop app; keep it from competing with desktop Compose tests for the X display.
+tasks.matching { it.name == "createReleaseAotArchive" }.configureEach { mustRunAfter(":shared:desktopTest") }
 tasks.matching { it.name == "createReleaseDistributable" }.configureEach { finalizedBy(patchSkikoRelease) }
 tasks.matching { it.name == "createDistributable" }.configureEach { finalizedBy(patchSkikoMain) }
 
