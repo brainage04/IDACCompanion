@@ -61,9 +61,13 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
         val childTimes = independent.sumOf { ocrValidTimeCount(it.text) }
         val spanningTimes = cluster.maxOfOrNull { ocrValidTimeCount(it.text) } ?: 0
         val childrenAreTimeReadings = independent.all { ocrWholeTimeMs(it.text) != null }
-        val childrenAreLabelled = independent.all { ocrLineLabel(it.text) != null }
+        val childrenHaveLabels = independent.all { ocrLineLabel(it.text) != null }
         if (childrenAreTimeReadings && childTimes >= spanningTimes) return independent.map { labelled(it, label) }
-        if (spanningTimes == 0 && childrenAreLabelled) return independent.map { labelled(it, label) }
+        if (childTimes > 0 && childrenHaveLabels && childTimes >= spanningTimes) {
+            return independent.map { labelled(it, label) }
+        }
+        val childrenAreFields = independent.all { ocrHasFieldLabel(it.text) }
+        if (spanningTimes == 0 && childrenAreFields) return independent.map { labelled(it, label) }
     }
     var best = cluster.first()
     for (candidate in cluster.drop(1)) {

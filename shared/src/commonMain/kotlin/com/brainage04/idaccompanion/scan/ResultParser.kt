@@ -184,6 +184,11 @@ private const val SCORE_JAPANESE = 1
 private fun normalizeOcrLine(text: String): String =
     nfkc(text.replace(seconds, "\"").replace(minutes, "'")).replace(spaces, " ").trim()
 
+internal fun ocrHasFieldLabel(text: String): Boolean {
+    val line = normalizeOcrLine(text)
+    return Field.entries.any { it.label.containsMatchIn(line) }
+}
+
 internal fun ocrWholeTimeMs(text: String): Int? {
     val line = normalizeOcrLine(text)
     val match = time.matchEntire(line) ?: return null

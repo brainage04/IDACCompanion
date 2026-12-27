@@ -307,6 +307,28 @@ class ResultParserTest {
         val fieldDraft = parse(*labelledFields.toTypedArray())
         assertEquals("TAKUMI", fieldDraft.driverName)
         assertEquals("B6", fieldDraft.grade)
+
+        val snowCourse = reconcileOcrLines(
+            listOf(OcrLine("秋名（雪）／下り", 0, 0, 220, 20)),
+            listOf(
+                OcrLine("秋名（雪）", 0, 0, 110, 20),
+                OcrLine("／下り", 120, 0, 220, 20),
+            ),
+        )
+        assertEquals(listOf("秋名（雪）／下り"), snowCourse)
+        assertEquals(courseIdByName("秋名（雪）／下り"), parse(*snowCourse.toTypedArray()).courseId(catalog))
+
+        val labelledSplits = reconcileOcrLines(
+            listOf(
+                OcrLine("セクション1 1'02\"123", 0, 0, 200, 20),
+                OcrLine("セクション2 2'03\"456", 0, 30, 200, 50),
+            ),
+            listOf(OcrLine("1'02\"123 2'03\"456", 0, 0, 200, 50)),
+        )
+        assertEquals(listOf("セクション1 1'02\"123", "セクション2 2'03\"456"), labelledSplits)
+        val labelledDraft = parse(*labelledSplits.toTypedArray(), "ゴールタイム 3'21\"6Té")
+        assertNull(labelledDraft.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), labelledDraft.sectionSplitsMs)
     }
 
     @Test
