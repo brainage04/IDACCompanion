@@ -29,8 +29,8 @@ interface BlobStore {
     /** Replaces the file atomically and stamps it with [savedAtMs]. */
     suspend fun write(key: String, bytes: ByteArray, savedAtMs: Long)
 
-    /** Removes the file under [key] when present. */
-    suspend fun delete(key: String)
+    /** Removes the file under [key] when present; read-only test doubles may ignore this. */
+    suspend fun delete(key: String) = Unit
 
     /** Keys of top-level stored files; test doubles with no files may leave this empty. */
     suspend fun keys(): List<String> = emptyList()
