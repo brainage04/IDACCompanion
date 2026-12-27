@@ -186,6 +186,9 @@ private fun tokenMarks(line: String): List<TokenMark> {
     return result
 }
 
+internal fun ocrAllTimes(text: String): List<Int> =
+    time.findAll(normalizeOcrLine(text)).mapNotNull { timeMs(it) }.toList()
+
 internal fun ocrTokenSequence(text: String): List<Pair<Int, OcrTokenInfo>> =
     tokenMarks(normalizeOcrLine(text))
         .filter { it.marked || it.excluded }
@@ -224,9 +227,11 @@ private fun times(lines: List<String>): List<Reading> = buildList {
             val tokenLabel = if (mark.marked) {
                 mark.label
             } else {
+                val prefix = line.substring(0, mark.start)
+                val damagedPrefix = damagedTime.containsMatchIn(prefix) && !time.containsMatchIn(prefix)
                 val inherited = when {
                     sectionHeading != null -> sectionHeading
-                    previousHeading && !consumedPreviousHeading -> {
+                    previousHeading && !consumedPreviousHeading && !damagedPrefix -> {
                         consumedPreviousHeading = true
                         previous
                     }

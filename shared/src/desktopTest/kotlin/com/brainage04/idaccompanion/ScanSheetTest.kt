@@ -27,6 +27,7 @@ import com.brainage04.idaccompanion.platform.fileBlobStore
 import com.brainage04.idaccompanion.ui.AppEnvironment
 import com.brainage04.idaccompanion.ui.IdacApp
 import com.brainage04.idaccompanion.ui.ScannedTime
+import com.brainage04.idaccompanion.ui.sweepInactivePendingScans
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -311,14 +312,15 @@ class ScanSheetTest {
     }
 
     @Test
-    fun orphanPendingPhotoIsRemovedOnFreshStart() {
-        val picker = FakePhotoPicker()
+    fun sweepInactivePendingScansRemovesOnlyScannerOrphans() = runBlocking {
         val store = MemoryBlobStore()
-        store.files["pending-orphan-scan"] = StoredBlob(byteArrayOf(1, 2), 0L)
-        window(picker, { it.decodeToString().lines() }, store) { app ->
-            waitUntil("the orphan pending photo is removed", LOAD_LIMIT_MS) { store.files.isEmpty() }
-            assertTrue(app.garage.garage.bests.isEmpty())
-        }
+        store.files["pending-scan-123-45"] = StoredBlob(byteArrayOf(1, 2), 0L)
+        store.files["pending-scan-123--45"] = StoredBlob(byteArrayOf(1, 2), 0L)
+        store.files["pending-receipts.jpg"] = StoredBlob(byteArrayOf(3, 4), 0L)
+        store.files["pending-scan-1-1/keep.txt"] = StoredBlob(byteArrayOf(5, 6), 0L)
+        store.files["notes.txt"] = StoredBlob(byteArrayOf(7, 8), 0L)
+        sweepInactivePendingScans(store)
+        assertEquals(setOf("pending-receipts.jpg", "pending-scan-1-1/keep.txt", "notes.txt"), store.files.keys)
     }
 
     @Test

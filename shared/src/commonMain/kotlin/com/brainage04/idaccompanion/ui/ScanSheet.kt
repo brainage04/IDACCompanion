@@ -51,11 +51,24 @@ internal data class ScannedTime(
 private const val PENDING_SCAN_PREFIX = "pending-"
 private const val READING_PREFIX = "reading:"
 private const val FAILED_PREFIX = "failed:"
+private val PENDING_SCAN_KEY = Regex("""^pending-scan-\d+--?\d+$""")
 
 private fun pendingKey(scanId: String) = "$PENDING_SCAN_PREFIX$scanId"
 
 private object ActiveScans {
     val ids = mutableSetOf<String>()
+}
+
+internal suspend fun sweepInactivePendingScans(store: BlobStore) {
+    val active = ActiveScans.ids.toSet()
+    store.keys()
+        .filter { PENDING_SCAN_KEY.matches(it) && it.removePrefix(PENDING_SCAN_PREFIX) !in active }
+        .forEach { key ->
+            try {
+                store.delete(key)
+            } catch (_: Exception) {
+            }
+        }
 }
 
 private fun scanSaver() = Saver<ScanState, String>(
@@ -117,17 +130,7 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
     var pendingScanId by rememberSaveable { mutableStateOf<String?>(null) }
     val dismiss = { state = Closed }
     LaunchedEffect(Unit) {
-        if (state !is Restoring) {
-            val active = ActiveScans.ids.toSet()
-            pendingStore.keys()
-                .filter { it.startsWith(PENDING_SCAN_PREFIX) && it.removePrefix(PENDING_SCAN_PREFIX) !in active }
-                .forEach { key ->
-                    try {
-                        pendingStore.delete(key)
-                    } catch (_: Exception) {
-                    }
-                }
-        }
+        if (state !is Restoring) sweepInactivePendingScans(pendingStore)
     }
     LaunchedEffect(picker) {
         picker.photos.collect { read ->

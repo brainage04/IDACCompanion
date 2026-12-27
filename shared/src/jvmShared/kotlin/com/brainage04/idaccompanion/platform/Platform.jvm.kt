@@ -91,10 +91,7 @@ actual fun fileBlobStore(directory: String): BlobStore = object : BlobStore {
     override suspend fun keys(): List<String> = withContext(Dispatchers.IO) {
         val base = root.toFile()
         if (!base.isDirectory) return@withContext emptyList()
-        base.walkTopDown()
-            .filter { it.isFile && it != base }
-            .map { it.relativeTo(base).path.replace(File.separatorChar, '/') }
-            .toList()
+        base.listFiles()?.filter { it.isFile }?.map { it.name }?.sorted().orEmpty()
     }
 }
 

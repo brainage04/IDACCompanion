@@ -100,7 +100,7 @@ class OcrTest {
     }
 
     @Test
-    fun desktopPhotoReaderEnforcesExtensionAndSizeLimits() = runBlocking {
+    fun desktopPhotoReaderEnforcesExtensionAndSizeLimits(): Unit = runBlocking {
         val folder = Files.createTempDirectory("idac-photo-test").toFile()
         try {
             val atLimit = File(folder, "at-limit.png").apply { writeBytes(ByteArray(8) { it.toByte() }) }
@@ -112,6 +112,7 @@ class OcrTest {
         } finally {
             folder.deleteRecursively()
         }
+        Unit
     }
 
     @Test

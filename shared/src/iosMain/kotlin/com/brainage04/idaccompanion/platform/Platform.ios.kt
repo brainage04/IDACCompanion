@@ -14,6 +14,8 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileModificationDate
+import platform.Foundation.NSFileType
+import platform.Foundation.NSFileTypeRegular
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSLocale
 import platform.Foundation.NSMutableURLRequest
@@ -112,7 +114,12 @@ actual fun fileBlobStore(directory: String): BlobStore = object : BlobStore {
     }
 
     override suspend fun keys(): List<String> = withContext(Dispatchers.Default) {
-        NSFileManager.defaultManager.contentsOfDirectoryAtPath(directory, null)?.mapNotNull { it as? String }.orEmpty()
+        val names = NSFileManager.defaultManager.contentsOfDirectoryAtPath(directory, null)?.mapNotNull { it as? String }.orEmpty()
+        names.filter { name ->
+            val path = "$directory/$name"
+            NSFileManager.defaultManager.fileExistsAtPath(path) &&
+                NSFileManager.defaultManager.attributesOfItemAtPath(path, null)?.get(NSFileType) == NSFileTypeRegular
+        }
     }
 }
 

@@ -586,11 +586,20 @@ class ResultParserTest {
         "TIME: 2'26\"6Té 1'02\"123",
         "タイム: 2'26\"6Té 1'02\"123",
         "Goal Time 226\"\n1'02\"123",
+        "Goal Time\n2'26\"6Té 1'02\"123",
+        "ゴールタイム\n2'26\"6Té 1'02\"123",
     )) {
         val croppedLabel = parseResult(text)
         assertNull(croppedLabel.lapTimeMs, text)
         assertEquals(listOf(62_123), croppedLabel.sectionSplitsMs, text)
     }
+    val spanningFinish = reconcileOcrLines(
+        listOf(OcrLine("3'21\"558", 0, 0, 120, 20), OcrLine("1'02\"123", 0, 30, 120, 50)),
+        listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 50)),
+    )
+    val spanningFinishDraft = parse(*spanningFinish.toTypedArray())
+    assertEquals(201_558, spanningFinishDraft.lapTimeMs)
+    assertEquals(listOf(62_123), spanningFinishDraft.sectionSplitsMs)
     val spanningCropped = "Goal Time 2'26\"6Té 1'02\"123 2'03\"456"
     for ((primary, secondary) in listOf(
         listOf(OcrLine("1'02\"123", 0, 0, 120, 20), OcrLine("2'03\"456", 0, 30, 120, 50)) to
