@@ -47,7 +47,7 @@ class TrackingController(
     private val edits = Mutex()
     private var pendingEdits by mutableStateOf(0)
     val canEdit get() = loaded && pendingEdits == 0
-    val canRefresh get() = loaded && !scanning && pendingEdits == 0 && hasDrivers
+    val canRefresh get() = loaded && !scanning && pendingEdits == 0 && hasDrivers && retryEdit == null
     private var retryEdit: (TrackingSettings.() -> TrackingSettings)? = null
     val lastScanAt get() = scan?.scannedAt
     val hits get() = scan?.hits.orEmpty()
@@ -121,19 +121,18 @@ class TrackingController(
 
     fun refresh() {
         if (!canRefresh) return
-        retryEdit = null
         scanning = true
         problem = null
         progress = Progress(0, 0)
         val roster = settings
         scope.launch {
             try {
-                val data = attempt("Could not load SEGA’s course list.") { api.const() } ?: return@launch
+                val data = attempt("Could not load SEGA’s course list.", preserveEdit = true) { api.const() } ?: return@launch
                 courses = data
-                val found = attempt("Could not load SEGA’s leaderboards.") { scanBoards(data, roster) } ?: return@launch
+                val found = attempt("Could not load SEGA’s leaderboards.", preserveEdit = true) { scanBoards(data, roster) } ?: return@launch
                 if (roster != settings) return@launch
                 val completed = Scan(roster, today(), found)
-                attempt("Could not save your times.") {
+                attempt("Could not save your times.", preserveEdit = true) {
                     results.write(Json.encodeToString(Scan.serializer(), completed))
                     scan = completed
                 }
@@ -173,12 +172,12 @@ class TrackingController(
         found
     }
 
-    private suspend inline fun <T> attempt(message: String, block: () -> T): T? = try {
+    private suspend inline fun <T> attempt(message: String, preserveEdit: Boolean = false, block: () -> T): T? = try {
         block()
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        problem = message
+        if (!preserveEdit || retryEdit == null) problem = message
         null
     }
 }

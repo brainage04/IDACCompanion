@@ -213,6 +213,11 @@ class TrackingControllerTest {
         advanceUntilIdle()
         assertNotNull(crew.problem)
         assertFalse(crew.hasDrivers)
+        crew.refresh()
+        advanceUntilIdle()
+        assertNotNull(crew.problem)
+        assertFalse(crew.canRefresh)
+        assertTrue(recorded.requests.isEmpty())
         writable = true
         crew.retry()
         advanceUntilIdle()
@@ -220,6 +225,55 @@ class TrackingControllerTest {
         assertEquals("Player2", open().settings.friends.single().name)
         assertTrue(recorded.requests.isNotEmpty())
         assertEquals(listOf(12), crew.courseIds)
+    }
+
+    @Test
+    fun `a failed scan does not replace an unsaved edit error`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var failOnce = true
+        val recorded = RecordedFetcher(sampleFiles())
+        val fetcher = object : Fetcher {
+            override suspend fun get(url: String): FetchResult {
+                if (url.endsWith("ta_course-12_area-all_car-all.json")) {
+                    gate.await()
+                    if (failOnce) {
+                        failOnce = false
+                        return FetchResult(503, ByteArray(0))
+                    }
+                }
+                return recorded.get(url)
+            }
+        }
+        val saved = SegaJson.encodeToString(
+            TrackingSettings.serializer(),
+            TrackingSettings(friends = listOf(Friend("Player1"))),
+        )
+        val profiles = MemoryStore(saved)
+        val results = MemoryStore()
+        var writable = false
+        val store = object : TextStore by profiles {
+            override suspend fun write(text: String) {
+                if (!writable) throw java.io.IOException("read only")
+                profiles.write(text)
+            }
+        }
+        val crew = TrackingController(this, SegaApi(fetcher), store, results) { "2026-12-27" }
+        crew.start()
+        advanceUntilIdle()
+        assertTrue(crew.scanning)
+        crew.addFriend(Friend("Player2"))
+        advanceUntilIdle()
+        assertTrue(assertNotNull(crew.problem).contains("save your drivers"))
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(crew.scanning)
+        assertTrue(assertNotNull(crew.problem).contains("save your drivers"))
+        assertFalse(crew.canRefresh)
+        writable = true
+        crew.retry()
+        advanceUntilIdle()
+        assertNull(crew.problem)
+        assertEquals(listOf("Player1", "Player2"), crew.settings.friends.map { it.name })
     }
 
     @Test
