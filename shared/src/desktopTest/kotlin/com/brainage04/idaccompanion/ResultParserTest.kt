@@ -774,6 +774,14 @@ class ResultParserTest {
         assertEquals(201_558, nearBest.lapTimeMs)
         assertEquals(listOf(62_123), nearBest.sectionSplitsMs)
     }
+    for ((primary, secondary) in listOf(
+        listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)) to listOf(OcrLine("BEST TIME 3'21\"558 1'02\"123", 0, 0, 300, 20)),
+        listOf(OcrLine("BEST TIME 3'21\"558 1'02\"123", 0, 0, 300, 20)) to listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)),
+    )) {
+        val tiedBest = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+        assertEquals(201_558, tiedBest.lapTimeMs)
+        assertEquals(listOf(62_123), tiedBest.sectionSplitsMs)
+    }
     val spanningFarSplits = reconcileOcrLines(
         listOf(OcrLine("1'02\"123", 0, 0, 120, 20), OcrLine("2'03\"456", 0, 30, 120, 50)),
         listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 50)),

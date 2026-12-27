@@ -129,7 +129,7 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
         if (finishLabel != null) {
             val labelledText = ocrLabelTimeToken(best.text, finishLabel, finishMs)
             if (labelledText != null) return listOf(best.copy(text = labelledText))
-            if (ocrAllTimes(best.text).any { it == finishMs }) return listOf(best)
+            if (ocrIncludedTimes(best.text).any { it == finishMs }) return listOf(best)
         }
         return listOf(finishLine, best)
     }

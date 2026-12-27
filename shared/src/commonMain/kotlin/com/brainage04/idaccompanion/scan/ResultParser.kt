@@ -189,6 +189,9 @@ private fun tokenMarks(line: String): List<TokenMark> {
 internal fun ocrAllTimes(text: String): List<Int> =
     time.findAll(normalizeOcrLine(text)).mapNotNull { timeMs(it) }.toList()
 
+internal fun ocrIncludedTimes(text: String): List<Int> =
+    tokenMarks(normalizeOcrLine(text)).filterNot { it.excluded }.map { it.ms }
+
 internal fun ocrTokenSequence(text: String): List<Pair<Int, OcrTokenInfo>> =
     tokenMarks(normalizeOcrLine(text))
         .filter { it.marked || it.excluded }
