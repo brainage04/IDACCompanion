@@ -29,6 +29,7 @@ internal data class Driver(val id: String, val name: String, val shop: String)
 data class DriverHit(
     val driverId: String,
     val courseId: Int,
+    val courseName: String = "",
     val rank: Int,
     val boardSize: Int,
     val timeMs: Int,
@@ -52,7 +53,7 @@ private fun key(value: String) = nfkc(value).trim().lowercase()
 internal class DriverMatcher(settings: TrackingSettings) {
     private val byName = settings.drivers().map { it.copy(name = key(it.name), shop = key(it.shop)) }.groupBy { it.name }
 
-    fun bests(courseId: Int, board: RankingBoard): Collection<DriverHit> {
+    fun bests(courseId: Int, courseName: String, board: RankingBoard): Collection<DriverHit> {
         val best = mutableMapOf<String, DriverHit>()
         for (record in board.records) {
             val time = record.timeMs ?: continue
@@ -63,7 +64,7 @@ internal class DriverMatcher(settings: TrackingSettings) {
                 val old = best[driver.id]
                 if (old != null && (time > old.timeMs || time == old.timeMs && record.rank >= old.rank)) continue
                 best[driver.id] = DriverHit(
-                    driver.id, courseId, record.rank, board.records.size, time, record.carName, record.carClass,
+                    driver.id, courseId, courseName, record.rank, board.records.size, time, record.carName, record.carClass,
                     record.titleId, record.shop, record.updatedAt, board.calcDate,
                 )
             }

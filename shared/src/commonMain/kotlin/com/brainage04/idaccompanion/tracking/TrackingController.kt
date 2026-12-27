@@ -46,7 +46,8 @@ class TrackingController(
     private var scan by mutableStateOf<Scan?>(null)
     private val edits = Mutex()
     private var pendingEdits by mutableStateOf(0)
-    val canEdit get() = loaded && !scanning && pendingEdits == 0
+    val canEdit get() = loaded && pendingEdits == 0
+    val canRefresh get() = loaded && !scanning && pendingEdits == 0 && hasDrivers
     private var retryEdit: (TrackingSettings.() -> TrackingSettings)? = null
     val lastScanAt get() = scan?.scannedAt
     val hits get() = scan?.hits.orEmpty()
@@ -78,6 +79,7 @@ class TrackingController(
                     loaded = true
                 }
             }
+            if (loaded && hasDrivers) refresh()
         }
     }
 
@@ -87,9 +89,10 @@ class TrackingController(
     fun removeFriend(index: Int) = edit { copy(friends = friends.toMutableList().apply { removeAt(index) }) }
 
     private fun edit(change: TrackingSettings.() -> TrackingSettings) {
-        if (!loaded || scanning) return
+        if (!loaded) return
         pendingEdits++
         scope.launch {
+            var saved = false
             try {
                 edits.withLock {
                     val next = settings.change()
@@ -101,10 +104,12 @@ class TrackingController(
                         settings = next
                         scan = null
                         retryEdit = null
+                        saved = true
                     }
                 }
             } finally {
                 pendingEdits--
+                if (saved && pendingEdits == 0 && hasDrivers && !scanning) refresh()
             }
         }
     }
@@ -115,41 +120,49 @@ class TrackingController(
     }
 
     fun refresh() {
-        if (!canEdit || !hasDrivers) return
+        if (!canRefresh) return
         retryEdit = null
         scanning = true
         problem = null
         progress = Progress(0, 0)
+        val roster = settings
         scope.launch {
+            var rescan = false
             try {
                 val data = attempt("Could not load SEGA’s course list.") { api.const() } ?: return@launch
                 courses = data
-                val found = attempt("Could not load SEGA’s leaderboards.") { scanBoards(data) } ?: return@launch
-                val completed = Scan(settings, today(), found)
+                val found = attempt("Could not load SEGA’s leaderboards.") { scanBoards(data, roster) } ?: return@launch
+                if (roster != settings) {
+                    rescan = true
+                    return@launch
+                }
+                val completed = Scan(roster, today(), found)
                 attempt("Could not save your times.") {
                     results.write(Json.encodeToString(Scan.serializer(), completed))
                     scan = completed
                 }
             } finally {
                 scanning = false
+                if (rescan && loaded && hasDrivers && pendingEdits == 0) refresh()
             }
         }
     }
 
-    private suspend fun scanBoards(data: ConstData): List<DriverHit> = coroutineScope {
+    private suspend fun scanBoards(data: ConstData, roster: TrackingSettings): List<DriverHit> = coroutineScope {
         val ids = buildSet {
             for (location in data.locations) for (routes in location.routesByWeather.values) {
                 for (route in routes) add(route.courseId)
             }
         }
         progress = Progress(0, ids.size)
-        val matcher = DriverMatcher(settings)
+        val matcher = DriverMatcher(roster)
         val found = mutableListOf<DriverHit>()
         for (batch in ids.chunked(MAX_REQUESTS)) {
             val boards = batch.map { id ->
                 async {
                     val matches = try {
-                        matcher.bests(id, api.board(RankingQuery.TimeAttack(id, null, null)))
+                        val courseName = data.json.course.firstOrNull { it.id == id }?.name.orEmpty()
+                        matcher.bests(id, courseName, api.board(RankingQuery.TimeAttack(id, null, null)))
                     } catch (_: SegaException.NotFound) {
                         emptyList()
                     }

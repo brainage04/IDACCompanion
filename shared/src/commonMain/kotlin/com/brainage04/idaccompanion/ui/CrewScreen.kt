@@ -35,7 +35,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.brainage04.idaccompanion.app.AppController
 import com.brainage04.idaccompanion.app.Loadable
-import com.brainage04.idaccompanion.catalog.EntryKind
 import com.brainage04.idaccompanion.domain.ConstData
 import com.brainage04.idaccompanion.domain.LapTime
 import com.brainage04.idaccompanion.sega.ImageRepository
@@ -57,7 +56,7 @@ internal fun CrewScreen(app: AppController, wide: Boolean) {
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Crew") {
-            IconButton(onClick = crew::refresh, enabled = crew.canEdit && crew.hasDrivers, modifier = Modifier.uiTag("refresh")) {
+            IconButton(onClick = crew::refresh, enabled = crew.canRefresh, modifier = Modifier.uiTag("refresh")) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh times")
             }
         }
@@ -84,11 +83,10 @@ internal fun CrewScreen(app: AppController, wide: Boolean) {
                     }
                 }
                 items(crew.courseIds, key = { it }) { id ->
-                    val title = data?.route(id)?.second?.name?.let { app.glossary.courseTitle(it) }
-                        ?: app.catalog.find(EntryKind.Course, id)?.let { app.glossary.title(it) }
+                    val courseName = crew.hits.firstOrNull { it.courseId == id }?.courseName.orEmpty()
                     Panel(Modifier.fillMaxWidth().uiTag("course", id.toString())) {
                         Column(Modifier.padding(Space.gap), verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-                            Text(title?.text() ?: "Course $id", style = MaterialTheme.typography.titleMedium)
+                            Text(if (courseName.isNotBlank()) app.glossary.courseTitle(courseName).text() else "Course $id", style = MaterialTheme.typography.titleMedium)
                             for (row in crew.friendComparison(id)) {
                                 HorizontalDivider()
                                 DriverRow(row, app.images)

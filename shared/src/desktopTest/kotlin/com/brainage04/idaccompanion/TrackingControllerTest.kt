@@ -58,13 +58,33 @@ class TrackingControllerTest {
         assertEquals("DH", own.carClass)
         assertEquals("61f9baaeb3aa173bfd635d42c3737872", own.titleId)
         assertEquals("2026/12/20 22:25:03", own.calcDate)
+        assertEquals("秋名／下り", own.courseName)
         val restart = open()
         assertEquals(crew.hits, restart.hits)
         assertEquals("2026-12-27", restart.lastScanAt)
-        restart.removeFriend(0)
+        restart.setMe(DriverProfile())
+        repeat(restart.settings.friends.size) { restart.removeFriend(0) }
         advanceUntilIdle()
+        assertFalse(restart.hasDrivers)
         assertTrue(restart.hits.isEmpty())
         assertTrue(open().hits.isEmpty())
+    }
+
+    @Test
+    fun `saving a driver or reopening discovers times without a refresh click`() = runTest {
+        val crew = TrackingController(this, SegaApi(recorded), profiles, results) { "2026-12-27" }
+        crew.start()
+        advanceUntilIdle()
+        crew.addFriend(Friend("Player1"))
+        advanceUntilIdle()
+        assertEquals(listOf(12), crew.courseIds)
+        assertNotNull(crew.lastScanAt)
+
+        val reopened = TrackingController(this, SegaApi(recorded), profiles, results) { "2026-12-27" }
+        reopened.start()
+        advanceUntilIdle()
+        assertEquals(listOf(12), reopened.courseIds)
+        assertNull(reopened.problem)
     }
 
     @Test
@@ -93,9 +113,10 @@ class TrackingControllerTest {
         assertFalse(crew.scanning)
         assertTrue(crew.hits.isEmpty())
         assertNotNull(open().lastScanAt)
+        val before = recorded.requests.size
         crew.refresh()
         advanceUntilIdle()
-        assertEquals(expected.size + 1, recorded.requests.size)
+        assertEquals(before, recorded.requests.size)
     }
 
     @Test
@@ -137,12 +158,12 @@ class TrackingControllerTest {
         advanceUntilIdle()
         assertTrue(assertNotNull(crew.problem).contains("leaderboards"))
         assertEquals(previous, crew.hits.single())
-        assertEquals(1, results.writes)
+        assertEquals(2, results.writes)
         network.online = true
         crew.refresh()
         advanceUntilIdle()
         assertNull(crew.problem)
-        assertEquals(2, results.writes)
+        assertEquals(3, results.writes)
     }
 
     @Test
@@ -181,7 +202,45 @@ class TrackingControllerTest {
         advanceUntilIdle()
         assertNull(crew.problem)
         assertEquals("Player2", open().settings.friends.single().name)
-        assertTrue(recorded.requests.isEmpty())
+        assertTrue(recorded.requests.isNotEmpty())
+        assertEquals(listOf(12), crew.courseIds)
+    }
+
+    @Test
+    fun `a failed results write keeps the earlier comparison and retry persists the new one`() = runTest {
+        var writable = true
+        val store = object : TextStore by results {
+            override suspend fun write(text: String) {
+                if (!writable) throw java.io.IOException("disk full")
+                results.write(text)
+            }
+        }
+        val crew = TrackingController(this, SegaApi(recorded), profiles, store) { "2026-12-27" }
+        crew.start()
+        advanceUntilIdle()
+        crew.addFriend(Friend("Player1"))
+        advanceUntilIdle()
+        val previous = crew.hits.single()
+        assertEquals(1, results.writes)
+
+        writable = false
+        crew.refresh()
+        advanceUntilIdle()
+        assertEquals(previous, crew.hits.single())
+        assertTrue(assertNotNull(crew.problem).contains("save your times"))
+        assertFalse(crew.scanning)
+        assertEquals(1, results.writes)
+
+        writable = true
+        crew.retry()
+        advanceUntilIdle()
+        assertNull(crew.problem)
+        assertEquals(previous, crew.hits.single())
+        assertEquals(2, results.writes)
+        val restart = TrackingController(this, SegaApi(recorded), profiles, store) { "2026-12-27" }
+        restart.start()
+        advanceUntilIdle()
+        assertEquals(previous, restart.hits.single())
     }
 
     @Test
