@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -174,13 +175,13 @@ fun <T> ArcadeSegments(
 ) {
     val cs = MaterialTheme.colorScheme
     val extras = LocalExtras.current
-    Row(modifier.height(44.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier.height(44.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         items.forEach { item ->
             val isSelected = item == selected
             val shape = SlantShape(8.dp)
             Box(
                 Modifier.weight(1f).fillMaxHeight().uiTag(tagRole, label(item))
-                    .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(item) })
+                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(item) })
                     .clip(shape).background(if (isSelected) extras.paper else cs.surfaceContainerHigh)
                     .border(if (isSelected) 2.dp else 1.dp, if (isSelected) extras.amber else cs.outlineVariant, shape),
                 contentAlignment = Alignment.Center,

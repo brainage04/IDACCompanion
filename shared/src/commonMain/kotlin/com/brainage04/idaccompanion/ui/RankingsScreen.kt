@@ -323,7 +323,7 @@ internal fun RankingRow(record: RankingRecord, leaderMs: Int?, kind: ScoreKind, 
             Text(
                 record.rank.toString(),
                 style = arcade.number,
-                color = if (plateColor != null) Color(0xFF14110A) else cs.onSurfaceVariant,
+                color = if (plateColor != null) extras.onPodium else cs.onSurfaceVariant,
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

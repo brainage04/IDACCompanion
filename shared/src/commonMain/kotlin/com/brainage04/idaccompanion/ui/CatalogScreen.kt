@@ -226,11 +226,12 @@ private fun CatalogRow(app: AppController, entry: CatalogEntry, selected: Boolea
         onClick = onClick,
         color = container,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().uiTag("row", "${entry.kind.name}-${entry.id}")
-            .drawBehind { if (selected) drawRect(accent, size = Size(4.dp.toPx(), size.height)) },
+        modifier = Modifier.fillMaxWidth().uiTag("row", "${entry.kind.name}-${entry.id}"),
     ) {
         Row(
-            Modifier.heightIn(min = Space.rowMinHeight).padding(horizontal = Space.gutter, vertical = Space.tight),
+            Modifier.heightIn(min = Space.rowMinHeight)
+                .drawBehind { if (selected) drawRect(accent, size = Size(4.dp.toPx(), size.height)) }
+                .padding(horizontal = Space.gutter, vertical = Space.tight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.gap),
         ) {

@@ -15,15 +15,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.clip
@@ -178,7 +180,9 @@ private fun TabRail(app: AppController) {
     Column(
         Modifier.fillMaxHeight().width(88.dp).background(cs.surfaceContainerLow)
             .drawBehind { drawRect(extras.amber.copy(alpha = 0.7f), topLeft = Offset(size.width - 2.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height)) }
-            .padding(vertical = Space.tight),
+            .windowInsetsPadding(NavigationRailDefaults.windowInsets)
+            .padding(vertical = Space.tight)
+            .selectableGroup(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -207,9 +211,9 @@ private fun TabBar(app: AppController) {
     Box(
         Modifier.fillMaxWidth().background(cs.surfaceContainerLow)
             .drawBehind { drawRect(extras.amber.copy(alpha = 0.7f), size = Size(size.width, 2.dp.toPx())) }
-            .windowInsetsPadding(WindowInsets.navigationBars),
+            .windowInsetsPadding(NavigationBarDefaults.windowInsets),
     ) {
-        Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 6.dp, vertical = 6.dp).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Tab.entries.forEach { tab ->
                 val selected = app.tab == tab
                 Column(
