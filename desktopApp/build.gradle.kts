@@ -35,6 +35,9 @@ compose.desktop {
         jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
         buildTypes.release {
+            proguard {
+                configurationFiles.from(layout.projectDirectory.file("proguard-rules.pro"))
+            }
             aot {
                 mode = when (aotMode) {
                     "aot" -> AotMode.AotPrebuild

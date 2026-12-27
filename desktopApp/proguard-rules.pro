@@ -1,0 +1,4 @@
+-dontwarn org.bytedeco.**
+-dontwarn org.apache.maven.**
+-dontwarn org.osgi.**
+-keep class org.bytedeco.** { *; }
