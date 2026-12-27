@@ -178,9 +178,10 @@ private fun TabRail(app: AppController) {
     val cs = MaterialTheme.colorScheme
     val extras = LocalExtras.current
     Column(
-        Modifier.fillMaxHeight().width(88.dp).background(cs.surfaceContainerLow)
-            .drawBehind { drawRect(extras.amber.copy(alpha = 0.7f), topLeft = Offset(size.width - 2.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height)) }
+        Modifier.fillMaxHeight().background(cs.surfaceContainerLow)
             .windowInsetsPadding(NavigationRailDefaults.windowInsets)
+            .width(88.dp)
+            .drawBehind { drawRect(extras.amber.copy(alpha = 0.7f), topLeft = Offset(size.width - 2.dp.toPx(), 0f), size = Size(2.dp.toPx(), size.height)) }
             .padding(vertical = Space.tight)
             .selectableGroup(),
         horizontalAlignment = Alignment.CenterHorizontally,
