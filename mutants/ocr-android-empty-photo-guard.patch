@@ -1,0 +1,12 @@
+diff --git a/shared/src/androidMain/kotlin/com/brainage04/idaccompanion/platform/Ocr.android.kt b/shared/src/androidMain/kotlin/com/brainage04/idaccompanion/platform/Ocr.android.kt
+index efca001..1d19c5b 100644
+--- a/shared/src/androidMain/kotlin/com/brainage04/idaccompanion/platform/Ocr.android.kt
++++ b/shared/src/androidMain/kotlin/com/brainage04/idaccompanion/platform/Ocr.android.kt
+@@ -55,7 +55,6 @@ private suspend fun readLines(image: InputImage, client: MlKitTextRecognizer): L
+ }
+ 
+ fun decodeBitmap(bytes: ByteArray): Bitmap {
+-    if (bytes.isEmpty()) throw PhotoException("That photo is empty.")
+     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
