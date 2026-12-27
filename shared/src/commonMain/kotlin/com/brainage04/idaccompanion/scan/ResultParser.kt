@@ -202,6 +202,8 @@ internal fun ocrIsCompleteField(text: String): Boolean {
     return false
 }
 
+internal fun ocrSectionLabel(text: String): String? = section.find(normalizeOcrLine(text))?.value
+
 internal fun ocrWholeTimeMs(text: String): Int? {
     val line = normalizeOcrLine(text)
     val match = time.matchEntire(line) ?: return null
