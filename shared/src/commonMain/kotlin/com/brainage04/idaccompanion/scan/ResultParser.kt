@@ -194,10 +194,10 @@ internal fun ocrIsCompleteField(text: String): Boolean {
     if (line.isEmpty()) return false
     if (ocrHasFieldLabel(line)) return true
     if (weatherWord.matchEntire(line)?.value?.let(::parseWeather)?.isNotEmpty() == true) return true
-    val slash = line.indexOf('/')
-    if (slash > 0 && slash < line.lastIndex) {
-        val location = line.substring(0, slash).substringBefore('(').trim()
-        if (location.isNotEmpty() && parseDirection(line.substring(slash + 1)).isNotEmpty()) return true
+    val parts = line.split(routeSeparator, limit = 2)
+    if (parts.size == 2) {
+        val location = parts[0].substringBefore('(').trim()
+        if (location.isNotEmpty() && parseDirection(parts[1]).isNotEmpty()) return true
     }
     return false
 }

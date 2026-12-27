@@ -359,10 +359,31 @@ class ResultParserTest {
             ),
             listOf(OcrLine("セクションタイム 1'02\"123 2'03\"4Té", 0, 0, 220, 50)),
         )
-        assertEquals(listOf("セクションタイム 1'02\"123", "2'03\"456"), headingAndBareTime)
+        assertEquals(listOf("セクションタイム 1'02\"123", "セクション 2'03\"456"), headingAndBareTime)
         val headingDraft = parse(*headingAndBareTime.toTypedArray(), "ゴールタイム 3'21\"6Té")
         assertNull(headingDraft.lapTimeMs)
         assertEquals(listOf(62_123, 123_456), headingDraft.sectionSplitsMs)
+
+        val bareThenLabelled = reconcileOcrLines(
+            listOf(
+                OcrLine("1'02\"123", 0, 0, 120, 20),
+                OcrLine("セクション2 2'03\"456", 0, 30, 200, 50),
+            ),
+            listOf(OcrLine("セクションタイム 1'02\"123 2'03\"456", 0, 0, 220, 50)),
+        )
+        val bareThenDraft = parse(*bareThenLabelled.toTypedArray(), "ゴールタイム 3'21\"6Té")
+        assertNull(bareThenDraft.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), bareThenDraft.sectionSplitsMs)
+
+        val snowyUsui = reconcileOcrLines(
+            listOf(
+                OcrLine("Snow", 0, 0, 70, 20),
+                OcrLine("Usui – Right loop", 80, 0, 240, 20),
+            ),
+            listOf(OcrLine("Snow Usui – Right loop", 0, 0, 240, 20)),
+        )
+        assertEquals(listOf("Snow", "Usui – Right loop"), snowyUsui)
+        assertEquals(courseIdByName("碓氷（雪）／右周り"), parse(*snowyUsui.toTypedArray()).courseId(catalog))
     }
 
     @Test
