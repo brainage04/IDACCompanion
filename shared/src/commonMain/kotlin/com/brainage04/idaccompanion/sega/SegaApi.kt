@@ -245,7 +245,7 @@ class SegaApi(
                 if (refresh && !outcome.fromNetwork) continue
                 when (outcome) {
                     is LoadOutcome.Value -> {
-                        @Suppress("UNCHECKED_CAST")
+                        @Suppress("UNCHECKED_CAST") // the shared gate holds the value parsed for this file
                         return outcome.value as T
                     }
                     is LoadOutcome.Failure -> throw outcome.error
