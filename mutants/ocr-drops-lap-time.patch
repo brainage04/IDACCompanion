@@ -1,5 +1,5 @@
 diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/scan/ResultParser.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/scan/ResultParser.kt
-index 55b551d..eaf76ae 100644
+index f6de406..eaf76ae 100644
 --- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/scan/ResultParser.kt
 +++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/scan/ResultParser.kt
 @@ -46,7 +46,7 @@ private fun timeMs(match: MatchResult): Int? {
@@ -11,13 +11,3 @@ index 55b551d..eaf76ae 100644
  }
  private val goal = Regex("""ゴール|\b(?:goal|lap|total)\s*time\b""", RegexOption.IGNORE_CASE)
  private val timer = Regex("""タイム|\btime\b""", RegexOption.IGNORE_CASE)
-@@ -207,7 +207,8 @@ internal fun ocrSectionLabel(text: String): String? = section.find(normalizeOcrL
- internal fun ocrExclusionFor(text: String): Pair<String, Int>? {
-     val line = normalizeOcrLine(text)
-     val label = otherTime.find(line) ?: return null
--    val token = time.findAll(line).firstOrNull { timeMs(it) != null } ?: return null
-+    val valid = time.findAll(line).filter { timeMs(it) != null }
-+    val token = valid.firstOrNull { it.range.first >= label.range.first } ?: valid.firstOrNull() ?: return null
-     val ms = timeMs(token) ?: return null
-     return label.value to ms
- }
