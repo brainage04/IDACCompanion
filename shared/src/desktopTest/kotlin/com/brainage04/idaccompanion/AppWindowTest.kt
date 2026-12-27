@@ -13,7 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import com.brainage04.idaccompanion.app.AppController
 import com.brainage04.idaccompanion.app.LaunchOptions
@@ -32,6 +32,7 @@ private const val WINDOW_WIDTH = 1600
 private const val WINDOW_HEIGHT = 900
 private const val LOAD_LIMIT_MS = 30_000L
 private const val ROUNDING_PX = 1.5f
+private const val REPEATED_OPENS = 100
 
 /** Opens the whole app in a wide desktop window and uses it with the mouse and the keyboard. */
 @OptIn(ExperimentalTestApi::class)
@@ -55,6 +56,11 @@ class AppWindowTest {
     private fun tag(tab: Tab) = "idac.shell.tab.${tab.name.lowercase()}"
 
     private fun ComposeUiTest.bounds(tag: String): Rect = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    @Test
+    fun `the catalog opens every time`() = repeat(REPEATED_OPENS) {
+        window(Tab.Catalog) { onNodeWithTag(tag(Tab.Catalog)).assertIsSelected() }
+    }
 
     @Test
     fun `Ctrl with plus and minus and Ctrl with the wheel zoom the whole window`() = window(Tab.Catalog) {
