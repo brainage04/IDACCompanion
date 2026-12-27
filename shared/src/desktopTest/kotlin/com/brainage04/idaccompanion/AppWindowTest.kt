@@ -61,6 +61,11 @@ class AppWindowTest {
     private fun ComposeUiTest.bounds(tag: String): Rect = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     @Test
+    fun `catalog opens repeatedly`() = repeat(100) {
+        window(Tab.Catalog) { onNodeWithTag(tag(Tab.Catalog)).assertIsSelected() }
+    }
+
+    @Test
     fun `Ctrl with plus and minus and Ctrl with the wheel zoom the whole window`() = window(Tab.Catalog) {
         val normal = bounds(tag(Tab.Garage)).height
         fun assertZoom(factor: Float, how: String) {
