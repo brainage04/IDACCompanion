@@ -150,6 +150,39 @@ class ResultParserTest {
         )
         assertNull(oneLineCroppedGoal.lapTimeMs)
         assertEquals(listOf(62_123, 123_456), oneLineCroppedGoal.sectionSplitsMs)
+
+        val headingWithSplit = parse(
+            "セクションタイム 1'02\"123",
+            "2'03\"456",
+        )
+        assertNull(headingWithSplit.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), headingWithSplit.sectionSplitsMs)
+
+        val headingWithSplitCropped = parse(
+            "セクションタイム 1'02\"123",
+            "2'03\"456",
+            "ゴールタイム 3'21\"6Té",
+        )
+        assertNull(headingWithSplitCropped.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), headingWithSplitCropped.sectionSplitsMs)
+
+        val withGap = parse(
+            "セクションタイム",
+            "1'02\"123",
+            "GAP 0'01\"234",
+            "ゴールタイム 3'21\"558",
+        )
+        assertEquals(201_558, withGap.lapTimeMs)
+        assertEquals(listOf(62_123), withGap.sectionSplitsMs)
+
+        val withRecord = parse(
+            "セクションタイム",
+            "1'02\"123",
+            "RECORD 3'05\"045",
+            "ゴールタイム 3'21\"558",
+        )
+        assertEquals(201_558, withRecord.lapTimeMs)
+        assertEquals(listOf(62_123), withRecord.sectionSplitsMs)
     }
 
     @Test
