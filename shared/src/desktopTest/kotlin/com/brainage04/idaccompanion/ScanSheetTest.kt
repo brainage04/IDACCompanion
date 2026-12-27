@@ -317,14 +317,59 @@ class ScanSheetTest {
         store.files["pending-scan-123-45"] = StoredBlob(byteArrayOf(1, 2), 0L)
         store.files["pending-scan-123--45"] = StoredBlob(byteArrayOf(1, 2), 0L)
         store.files["pending-scan-777-42"] = StoredBlob(byteArrayOf(1, 2), com.brainage04.idaccompanion.platform.nowMs())
+        store.files["pending-scan-123-45.tmp"] = StoredBlob(byteArrayOf(1, 2), 0L)
+        store.files["pending-scan-777-43.tmp"] = StoredBlob(byteArrayOf(1, 2), com.brainage04.idaccompanion.platform.nowMs())
         store.files["pending-receipts.jpg"] = StoredBlob(byteArrayOf(3, 4), 0L)
         store.files["pending-scan-1-1/keep.txt"] = StoredBlob(byteArrayOf(5, 6), 0L)
         store.files["notes.txt"] = StoredBlob(byteArrayOf(7, 8), 0L)
         sweepInactivePendingScans(store)
         assertEquals(
-            setOf("pending-scan-777-42", "pending-receipts.jpg", "pending-scan-1-1/keep.txt", "notes.txt"),
+            setOf("pending-scan-777-42", "pending-scan-777-43.tmp", "pending-receipts.jpg", "pending-scan-1-1/keep.txt", "notes.txt"),
             store.files.keys,
         )
+    }
+
+    @Test
+    fun disposingAScanReleasesItsActiveRegistration() = runDesktopComposeUiTest(WINDOW_WIDTH, WINDOW_HEIGHT) {
+        val picker = FakePhotoPicker()
+        val store = MemoryBlobStore()
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        lateinit var app: AppController
+        val shown = mutableStateOf(true)
+        setContent {
+            if (shown.value) {
+                IdacApp(
+                    AppEnvironment(
+                        folder.path,
+                        LaunchOptions(tab = Tab.Garage),
+                        fetcher = RecordedFetcher(sampleFiles()),
+                        photoPicker = picker,
+                        recognizeText = { bytes ->
+                            calls++
+                            gate.await()
+                            bytes.decodeToString().lines()
+                        },
+                        scanStore = store,
+                    ),
+                    onController = { app = it },
+                )
+            }
+        }
+        waitUntil("the Garage scan action is shown", LOAD_LIMIT_MS) {
+            onAllNodes(hasTestTag("idac.garage.scan-photo")).fetchSemanticsNodes().isNotEmpty()
+        }
+        picker.enqueue(resultLines)
+        onNodeWithTag("idac.garage.scan-photo").performClick()
+        waitUntil("the scan starts", LOAD_LIMIT_MS) { calls == 1 }
+        waitUntil("the pending photo is stored", LOAD_LIMIT_MS) { store.files.size == 1 }
+        val key = store.files.keys.single()
+        shown.value = false
+        waitForIdle()
+        store.files[key] = StoredBlob(store.files.getValue(key).bytes, 0L)
+        runBlocking { sweepInactivePendingScans(store) }
+        assertTrue(store.files.isEmpty())
+        assertTrue(app.garage.garage.bests.isEmpty())
     }
 
     @Test

@@ -656,6 +656,21 @@ class ResultParserTest {
     val timeAttackHeading = parseResult("TIME ATTACK\n秋名／下り\n2'26\"052", catalog)
     assertEquals(146_052, timeAttackHeading.lapTimeMs)
     assertTrue(timeAttackHeading.sectionSplitsMs.isEmpty())
+    val timeAttackCropped = parseResult("TIME ATTACK\n1'02\"123\nGoal Time 2'26\"6Té")
+    assertNull(timeAttackCropped.lapTimeMs)
+    assertEquals(listOf(62_123), timeAttackCropped.sectionSplitsMs)
+    for ((splitTop, finishTop) in listOf(0 to 30, 30 to 0)) {
+        for ((primary, secondary) in listOf(
+            listOf(OcrLine("1'02\"123", 0, splitTop, 120, splitTop + 20), OcrLine("3'21\"558", 0, finishTop, 120, finishTop + 20)) to
+                listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 50)),
+            listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 50)) to
+                listOf(OcrLine("1'02\"123", 0, splitTop, 120, splitTop + 20), OcrLine("3'21\"558", 0, finishTop, 120, finishTop + 20)),
+        )) {
+            val ordered = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+            assertEquals(201_558, ordered.lapTimeMs)
+            assertEquals(listOf(62_123), ordered.sectionSplitsMs)
+        }
+    }
     val driverSnow = parseResult("DRIVER:\nSnow\n秋名／下り", catalog)
     assertEquals("Snow", driverSnow.driverName)
     assertEquals("", driverSnow.weather)

@@ -198,6 +198,13 @@ private val timerHeading = Regex("""^\s*(?:(?:goal|lap|total)\s+)?time\s*$|^\s*ã
 
 internal fun ocrLineHasFinishEvidence(text: String): Boolean = finishLine(normalizeOcrLine(text))
 
+internal fun ocrFinishTime(text: String): Int? {
+    val line = normalizeOcrLine(text)
+    val marks = tokenMarks(line).filterNot { it.excluded }
+    return marks.firstOrNull { goal.containsMatchIn(it.label) }?.ms
+        ?: marks.firstOrNull { timer.containsMatchIn(it.label) && finishLine(line) }?.ms
+}
+
 private fun finishLine(line: String): Boolean {
     val lineMarkers = markers(line)
     if (lineMarkers.any { it.kind == MARKER_GOAL }) return true
@@ -214,7 +221,7 @@ private fun times(lines: List<String>): List<Reading> = buildList {
         if (!hasTime) sectionHeading = if (section.containsMatchIn(line)) line else null
         if (hasTime && finish) sectionHeading = null
         val previousHeading = previous.isNotBlank() && !time.containsMatchIn(previous) && damagedTime.find(previous) == null &&
-            (markers(previous).isNotEmpty() || timer.containsMatchIn(previous) || section.containsMatchIn(previous) || goal.containsMatchIn(previous))
+            (markers(previous).isNotEmpty() || timerHeading.matches(previous))
         var consumedPreviousHeading = false
         for (mark in tokenMarks(line)) {
             if (mark.excluded) {

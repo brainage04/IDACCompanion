@@ -4,6 +4,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +52,7 @@ internal data class ScannedTime(
 private const val PENDING_SCAN_PREFIX = "pending-"
 private const val READING_PREFIX = "reading:"
 private const val FAILED_PREFIX = "failed:"
-private val PENDING_SCAN_KEY = Regex("""^pending-scan-\d+--?\d+$""")
+private val PENDING_SCAN_KEY = Regex("""^pending-scan-\d+--?\d+(?:\.tmp)?$""")
 private const val PENDING_RETENTION_MS = 24 * 60 * 60 * 1000L
 
 private fun pendingKey(scanId: String) = "$PENDING_SCAN_PREFIX$scanId"
@@ -132,6 +133,12 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
     var state by rememberSaveable(pendingStore, stateSaver = saver) { mutableStateOf<ScanState>(Closed) }
     var pendingScanId by rememberSaveable { mutableStateOf<String?>(null) }
     val dismiss = { state = Closed }
+    DisposableEffect(pendingScanId) {
+        val owned = pendingScanId
+        onDispose {
+            if (owned != null) ActiveScans.ids -= owned
+        }
+    }
     LaunchedEffect(Unit) {
         if (state !is Restoring) sweepInactivePendingScans(pendingStore)
     }
