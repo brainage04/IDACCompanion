@@ -54,6 +54,10 @@ private const val FAILED_PREFIX = "failed:"
 
 private fun pendingKey(scanId: String) = "$PENDING_SCAN_PREFIX$scanId"
 
+private object ActiveScans {
+    val ids = mutableSetOf<String>()
+}
+
 private fun scanSaver() = Saver<ScanState, String>(
     save = {
         when (it) {
@@ -112,6 +116,19 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
     var state by rememberSaveable(pendingStore, stateSaver = saver) { mutableStateOf<ScanState>(Closed) }
     var pendingScanId by rememberSaveable { mutableStateOf<String?>(null) }
     val dismiss = { state = Closed }
+    LaunchedEffect(Unit) {
+        if (state !is Restoring) {
+            val active = ActiveScans.ids.toSet()
+            pendingStore.keys()
+                .filter { it.startsWith(PENDING_SCAN_PREFIX) && it.removePrefix(PENDING_SCAN_PREFIX) !in active }
+                .forEach { key ->
+                    try {
+                        pendingStore.delete(key)
+                    } catch (_: Exception) {
+                    }
+                }
+        }
+    }
     LaunchedEffect(picker) {
         picker.photos.collect { read ->
             app.tab = Tab.Garage
@@ -131,12 +148,19 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
             val scanId = "scan-${nowMs()}-${Random.nextInt()}"
             try {
                 savePending(pendingStore, scanId, bytes)
+                ActiveScans.ids += scanId
                 pendingScanId = scanId
                 state = Reading(scanId, bytes)
-                if (previousScanId != null && previousScanId != scanId) clearPending(pendingStore, previousScanId)
+                if (previousScanId != null && previousScanId != scanId) {
+                    clearPending(pendingStore, previousScanId)
+                    ActiveScans.ids -= previousScanId
+                }
             } catch (e: PhotoException) {
                 clearPending(pendingStore, scanId)
-                previousScanId?.let { clearPending(pendingStore, it) }
+                previousScanId?.let {
+                    clearPending(pendingStore, it)
+                    ActiveScans.ids -= it
+                }
                 pendingScanId = null
                 state = Failed(e.message.orEmpty())
             }
@@ -146,6 +170,7 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
         when (val current = state) {
             Closed, is ScannedTime, is Failed -> pendingScanId?.let {
                 clearPending(pendingStore, it)
+                ActiveScans.ids -= it
                 pendingScanId = null
             }
             is Restoring -> {
@@ -155,6 +180,7 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
                     state = Failed(e.message.orEmpty())
                     return@LaunchedEffect
                 }
+                ActiveScans.ids += current.scanId
                 pendingScanId = current.scanId
                 state = Reading(current.scanId, bytes)
             }

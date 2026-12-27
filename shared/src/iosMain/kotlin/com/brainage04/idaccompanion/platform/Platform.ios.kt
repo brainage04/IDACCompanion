@@ -110,6 +110,10 @@ actual fun fileBlobStore(directory: String): BlobStore = object : BlobStore {
             check(NSFileManager.defaultManager.removeItemAtPath(path, null)) { "cannot delete $path" }
         }
     }
+
+    override suspend fun keys(): List<String> = withContext(Dispatchers.Default) {
+        NSFileManager.defaultManager.contentsOfDirectoryAtPath(directory, null)?.mapNotNull { it as? String }.orEmpty()
+    }
 }
 
 actual fun nowMs(): Long = (NSDate().timeIntervalSince1970 * MS_PER_S).toLong()

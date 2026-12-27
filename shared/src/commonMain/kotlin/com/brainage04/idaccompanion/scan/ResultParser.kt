@@ -99,8 +99,11 @@ private fun fields(lines: List<String>): ParsedFields {
         if (first == null) {
             val field = inherited ?: continue
             consumed += index
-            val value = line.trim()
-            if (value.isNotEmpty() && !time.containsMatchIn(value) && !timer.containsMatchIn(value)) values[field] = value
+            val rawValue = line.trim()
+            val value = if (field == Field.Course || field == Field.Car) rawValue.replace(time, "").trim() else rawValue
+            if (value.isNotEmpty() && (field == Field.Course || field == Field.Car || (!time.containsMatchIn(value) && !timer.containsMatchIn(value)))) {
+                values[field] = value
+            }
             continue
         }
         consumed += index
@@ -134,7 +137,7 @@ private const val MARKER_GOAL = 0
 private const val MARKER_OTHER = 1
 private const val MARKER_SECTION = 2
 
-private val damagedTime = Regex("""\d[0-9OoIlSsZz]*\s*[:'".]\s*[0-9OoIlSsZz?]{1,4}""")
+private val damagedTime = Regex("""\d[0-9OoIlSsZz]*\s*[:'".](?:[0-9OoIlSsZz?]{1,4}|(?=\s|$))""")
 
 private fun markers(line: String): List<LabelMarker> = buildList {
     val exclusions = otherTime.findAll(line).toList()
@@ -189,6 +192,8 @@ internal fun ocrTokenSequence(text: String): List<Pair<Int, OcrTokenInfo>> =
         .map { it.ms to OcrTokenInfo(it.label, it.excluded) }
 
 private val timerHeading = Regex("""^\s*(?:(?:goal|lap|total)\s+)?time\s*$|^\s*タイム\s*$""", RegexOption.IGNORE_CASE)
+
+internal fun ocrLineHasFinishEvidence(text: String): Boolean = finishLine(normalizeOcrLine(text))
 
 private fun finishLine(line: String): Boolean {
     val lineMarkers = markers(line)

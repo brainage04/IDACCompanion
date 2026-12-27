@@ -87,6 +87,15 @@ actual fun fileBlobStore(directory: String): BlobStore = object : BlobStore {
         fileOf(key).delete()
         Unit
     }
+
+    override suspend fun keys(): List<String> = withContext(Dispatchers.IO) {
+        val base = root.toFile()
+        if (!base.isDirectory) return@withContext emptyList()
+        base.walkTopDown()
+            .filter { it.isFile && it != base }
+            .map { it.relativeTo(base).path.replace(File.separatorChar, '/') }
+            .toList()
+    }
 }
 
 actual fun nowMs(): Long = System.currentTimeMillis()

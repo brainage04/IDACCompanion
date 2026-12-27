@@ -59,6 +59,9 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
     val label = cluster.firstNotNullOfOrNull { ocrLineLabel(it.text) }
     val independent = independentSet(cluster)
     if (independent.size > 1) {
+        val finishEvidence = cluster.filter { ocrLineHasFinishEvidence(it.text) }
+            .maxByOrNull { ocrValidTimeCount(it.text) }
+        if (finishEvidence != null && independent.none { ocrLineLabel(it.text) != null }) return listOf(finishEvidence)
         val childTimes = independent.sumOf { ocrValidTimeCount(it.text) }
         val spanningTimes = cluster.maxOfOrNull { ocrValidTimeCount(it.text) } ?: 0
         val sectionLabel = cluster.firstNotNullOfOrNull { ocrSectionLabel(it.text) }

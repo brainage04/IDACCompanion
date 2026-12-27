@@ -585,11 +585,30 @@ class ResultParserTest {
         "Goal Time 226\"6Té 1'02\"123",
         "TIME: 2'26\"6Té 1'02\"123",
         "タイム: 2'26\"6Té 1'02\"123",
+        "Goal Time 226\"\n1'02\"123",
     )) {
         val croppedLabel = parseResult(text)
         assertNull(croppedLabel.lapTimeMs, text)
         assertEquals(listOf(62_123), croppedLabel.sectionSplitsMs, text)
     }
+    val spanningCropped = "Goal Time 2'26\"6Té 1'02\"123 2'03\"456"
+    for ((primary, secondary) in listOf(
+        listOf(OcrLine("1'02\"123", 0, 0, 120, 20), OcrLine("2'03\"456", 0, 30, 120, 50)) to
+            listOf(OcrLine(spanningCropped, 0, 0, 300, 50)),
+        listOf(OcrLine(spanningCropped, 0, 0, 300, 50)) to
+            listOf(OcrLine("1'02\"123", 0, 0, 120, 20), OcrLine("2'03\"456", 0, 30, 120, 50)),
+    )) {
+        val reconciled = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+        assertNull(reconciled.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), reconciled.sectionSplitsMs)
+    }
+    val separatedCourse = parseResult("COURSE:\n秋名／下り 3'21\"558", catalog)
+    assertEquals("秋名/下り", separatedCourse.courseText)
+    assertNotNull(separatedCourse.courseId(catalog))
+    assertEquals(201_558, separatedCourse.lapTimeMs)
+    val separatedCar = parseResult("CAR:\nIMPREZA WRX STI (GDBF) 3:21.558", catalog)
+    assertNotNull(separatedCar.carId(catalog))
+    assertEquals(201_558, separatedCar.lapTimeMs)
     val compactReconciled = reconcileOcrLines(
         listOf(OcrLine("Goal Time 226\"6Té 1'02\"123", 0, 0, 300, 20)),
         listOf(OcrLine("1'02\"123", 180, 0, 300, 20)),

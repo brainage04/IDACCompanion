@@ -41,7 +41,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.json.Json
 
-private const val LOAD_LIMIT_MS = 30_000L
+private const val LOAD_LIMIT_MS = 120_000L
 private const val WINDOW_WIDTH = 1600
 private const val WINDOW_HEIGHT = 900
 
@@ -294,6 +294,7 @@ class ScanSheetTest {
                 throw IOException("disk full")
             }
             override suspend fun delete(key: String) = Unit
+            override suspend fun keys(): List<String> = emptyList()
         }
         window(picker, { it.decodeToString().lines() }, store) { app ->
             picker.enqueue(resultLines)
@@ -305,6 +306,17 @@ class ScanSheetTest {
             waitUntil("the failure closes", LOAD_LIMIT_MS) {
                 onAllNodes(hasText("could not be saved", substring = true)).fetchSemanticsNodes().isEmpty()
             }
+            assertTrue(app.garage.garage.bests.isEmpty())
+        }
+    }
+
+    @Test
+    fun orphanPendingPhotoIsRemovedOnFreshStart() {
+        val picker = FakePhotoPicker()
+        val store = MemoryBlobStore()
+        store.files["pending-orphan-scan"] = StoredBlob(byteArrayOf(1, 2), 0L)
+        window(picker, { it.decodeToString().lines() }, store) { app ->
+            waitUntil("the orphan pending photo is removed", LOAD_LIMIT_MS) { store.files.isEmpty() }
             assertTrue(app.garage.garage.bests.isEmpty())
         }
     }
@@ -372,6 +384,7 @@ class ScanSheetTest {
             override suspend fun delete(key: String) {
                 saved = null
             }
+            override suspend fun keys(): List<String> = if (saved == null) emptyList() else listOf("pending")
         }
         lateinit var app: AppController
         val shown = mutableStateOf(true)

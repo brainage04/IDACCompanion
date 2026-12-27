@@ -1,6 +1,7 @@
 package com.brainage04.idaccompanion
 
 import com.brainage04.idaccompanion.platform.PhotoException
+import com.brainage04.idaccompanion.platform.readDesktopPhotoFile
 import com.brainage04.idaccompanion.platform.recognizeText
 import com.brainage04.idaccompanion.scan.parseResult
 import java.awt.Color
@@ -10,6 +11,7 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import kotlin.test.Test
@@ -95,6 +97,21 @@ class OcrTest {
         val draft = parseResult(text)
         assertEquals(201_558, draft.lapTimeMs, text)
         assertEquals("E5", draft.grade, text)
+    }
+
+    @Test
+    fun desktopPhotoReaderEnforcesExtensionAndSizeLimits() = runBlocking {
+        val folder = Files.createTempDirectory("idac-photo-test").toFile()
+        try {
+            val atLimit = File(folder, "at-limit.png").apply { writeBytes(ByteArray(8) { it.toByte() }) }
+            assertEquals(8, readDesktopPhotoFile(atLimit, 8).size)
+            val overLimit = File(folder, "over-limit.png").apply { writeBytes(ByteArray(9)) }
+            assertFailsWith<PhotoException> { readDesktopPhotoFile(overLimit, 8) }
+            val unsupported = File(folder, "photo.webp").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            assertFailsWith<PhotoException> { readDesktopPhotoFile(unsupported, 8) }
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test
