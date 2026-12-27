@@ -207,7 +207,8 @@ internal fun ocrSectionLabel(text: String): String? = section.find(normalizeOcrL
 internal fun ocrExclusionFor(text: String): Pair<String, Int>? {
     val line = normalizeOcrLine(text)
     val label = otherTime.find(line) ?: return null
-    val token = time.findAll(line).firstOrNull { timeMs(it) != null } ?: return null
+    val valid = time.findAll(line).filter { timeMs(it) != null }
+    val token = valid.firstOrNull { it.range.first >= label.range.first } ?: valid.firstOrNull() ?: return null
     val ms = timeMs(token) ?: return null
     return label.value to ms
 }
