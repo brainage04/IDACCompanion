@@ -565,7 +565,7 @@ private fun AddTimeDialog(app: AppController, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun FormDialog(
+internal fun FormDialog(
     title: String,
     confirmLabel: String,
     onConfirm: () -> Unit,

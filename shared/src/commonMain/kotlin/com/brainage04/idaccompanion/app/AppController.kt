@@ -17,10 +17,11 @@ import com.brainage04.idaccompanion.platform.TextStore
 import com.brainage04.idaccompanion.sega.ImageRepository
 import com.brainage04.idaccompanion.sega.RankingQuery
 import com.brainage04.idaccompanion.sega.SegaApi
+import com.brainage04.idaccompanion.tracking.TrackingController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-enum class Tab(val label: String) { Rankings("Rankings"), Catalog("Catalog"), Garage("Garage") }
+enum class Tab(val label: String) { Rankings("Rankings"), Catalog("Catalog"), Garage("Garage"), Crew("Crew") }
 
 /** Optional start state, read from desktop arguments or Android intent extras. Used for screenshots and deep links. */
 data class LaunchOptions(
@@ -56,6 +57,8 @@ class AppController(
     api: SegaApi,
     garageRepository: GarageRepository,
     settingsStore: TextStore,
+    trackingStore: TextStore,
+    trackingResults: TextStore,
     val images: ImageRepository,
     options: LaunchOptions,
     saved: SavedScreen? = null,
@@ -65,6 +68,7 @@ class AppController(
     val rankings = RankingsController(scope, api)
     val catalogScreen = CatalogController(catalog)
     val garage = GarageController(scope, garageRepository, api)
+    val tracking = TrackingController(scope, api, trackingStore, trackingResults)
 
     /** The leaderboard inside Course Detail. It shares the saved boards with the Rankings tab. */
     val courseBoard = BoardLoader(scope, api)
@@ -82,6 +86,7 @@ class AppController(
         settings.start(options.language, options.zoom)
         rankings.start(options)
         garage.start()
+        tracking.start()
         saved?.let {
             restore(it.stop)
             catalogScreen.filter = it.catalogFilter

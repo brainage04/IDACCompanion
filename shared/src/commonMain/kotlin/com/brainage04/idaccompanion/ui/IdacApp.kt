@@ -80,7 +80,7 @@ private const val SETTINGS_FILE = "settings.json"
 private const val CACHE_FOLDER = "cache"
 
 /**
- * [dataDirectory] holds `garage.json`, `settings.json` and the `cache` folder of saved SEGA files and pictures.
+ * [dataDirectory] holds the garage, settings, crew and cached SEGA files and pictures.
  * [options] choose the start state. [zoomEnabled] turns on interface zoom, which phones leave to the system.
  * [fetcher] replaces the platform HTTP client: parity tests serve recorded files.
  */
@@ -102,6 +102,7 @@ private fun Tab.icon(): ImageVector = when (this) {
     Tab.Rankings -> IdacIcons.Gauge
     Tab.Catalog -> IdacIcons.CatalogIcon
     Tab.Garage -> IdacIcons.GarageIcon
+    Tab.Crew -> IdacIcons.Crew
 }
 
 /** [onFullyDrawn] fires once the first screen is composed with its catalog loaded; [onController] hands out the state holder. */
@@ -128,6 +129,8 @@ private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -
             api = SegaApi(fetcher, disk = cache),
             garageRepository = FileGarageRepository(fileTextStore(environment.dataDirectory, GARAGE_FILE)),
             settingsStore = fileTextStore(environment.dataDirectory, SETTINGS_FILE),
+            trackingStore = fileTextStore(environment.dataDirectory, "tracking.json"),
+            trackingResults = fileTextStore(environment.dataDirectory, "tracking-results.json"),
             images = ImageRepository(fetcher, cache),
             options = environment.options,
             saved = saved,
@@ -244,6 +247,7 @@ private fun Screens(app: AppController, wide: Boolean, modifier: Modifier) {
                 Tab.Rankings -> RankingsScreen(app, wide)
                 Tab.Catalog -> CatalogScreen(app, wide)
                 Tab.Garage -> GarageScreen(app, wide)
+                Tab.Crew -> CrewScreen(app, wide)
             }
         }
     }

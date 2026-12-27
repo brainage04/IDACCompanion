@@ -96,6 +96,8 @@ class NavigationTest {
             api = SegaApi(fetcher),
             garageRepository = FileGarageRepository(MemoryStore()),
             settingsStore = MemoryStore(),
+            trackingStore = MemoryStore(),
+            trackingResults = MemoryStore(),
             images = ImageRepository(RecordedFetcher(emptyMap())),
             options = options,
         )

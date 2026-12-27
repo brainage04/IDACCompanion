@@ -8,10 +8,12 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
@@ -86,6 +88,50 @@ class AppWindowTest {
         val leader = "Player1"
         waitUntil("the leader is on the course page", LOAD_LIMIT_MS) { onAllNodes(hasText(leader)).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag(tag(Tab.Catalog)).assertIsSelected()
+    }
+
+    @Test
+    fun `Crew compares saved drivers on the course without leaving the tab`() = window(Tab.Crew) { app ->
+        fun edit(action: String, name: String) {
+            onNodeWithTag("idac.crew.$action").performClick()
+            onNodeWithTag("idac.crew.field.driver-name").performTextInput(name)
+            onNodeWithTag("idac.crew.dialog-confirm").performClick()
+            waitUntil("driver saved", LOAD_LIMIT_MS) { onAllNodes(hasText(name)).fetchSemanticsNodes().isNotEmpty() }
+        }
+        waitUntil("crew loaded", LOAD_LIMIT_MS) { app.tracking.loaded }
+        edit("edit-me", "Player1")
+        edit("add-friend", "Player2")
+        edit("add-friend", "Unlisted")
+        onNodeWithTag("idac.crew.refresh").performClick()
+        waitUntil("the comparison is visible", LOAD_LIMIT_MS) { onAllNodes(hasText("Not in top 1000")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Player1 (you)").assertExists()
+        onNodeWithText("3:05.045").assertExists()
+        onNodeWithText("3:05.121").assertExists()
+        onNodeWithText("+0.076").assertExists()
+        onNodeWithText("02/09/2026").assertExists()
+        onNodeWithTag(tag(Tab.Crew)).assertIsSelected()
+        assertTrue(bounds("idac.crew.course.12").right > WINDOW_WIDTH * 0.9f)
+    }
+
+    @Test
+    fun `the phone tab bar opens Crew and the driver card shows the selected area`() = runDesktopComposeUiTest(411, 891) {
+        val environment = AppEnvironment(folder.path, LaunchOptions(tab = Tab.Catalog), fetcher = RecordedFetcher(sampleFiles()))
+        setContent { IdacApp(environment) }
+        waitUntil("Crew tab is visible", LOAD_LIMIT_MS) { onAllNodes(hasTestTag(tag(Tab.Crew))).fetchSemanticsNodes().isNotEmpty() }
+        val tabs = Tab.entries.map { bounds(tag(it)) }
+        assertTrue(tabs.zipWithNext().all { (a, b) -> a.right <= b.left && a.top == b.top })
+        onNodeWithTag(tag(Tab.Crew)).performClick()
+        waitUntil("driver card is visible", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.crew.edit-me")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("idac.crew.edit-me").performClick()
+        onNodeWithTag("idac.crew.field.driver-name").performTextInput("Player1")
+        onNodeWithTag("idac.crew.field.home-shop-optional").performTextInput("Home")
+        waitUntil("areas are available", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.crew.picker.area")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("idac.crew.picker.area").performClick()
+        onNodeWithTag("idac.crew.picker-item.0").performClick()
+        onNodeWithTag("idac.crew.dialog-confirm").performClick()
+        waitUntil("driver card is saved", LOAD_LIMIT_MS) { onAllNodes(hasText("Home")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Hokkaido", substring = true).assertExists()
+        onNodeWithTag(tag(Tab.Crew)).assertIsSelected()
     }
 
     @Test
