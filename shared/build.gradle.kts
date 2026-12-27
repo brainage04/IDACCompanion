@@ -35,6 +35,16 @@ kotlin {
             implementation(libs.serialization.json)
             implementation(libs.compose.icons.core)
         }
+        getByName("androidMain").dependencies {
+            implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
+            implementation("com.google.mlkit:text-recognition:16.0.1")
+            implementation("androidx.exifinterface:exifinterface:1.4.1")
+            implementation(libs.coroutines.play.services)
+        }
+    getByName("desktopMain").dependencies {
+        implementation("org.bytedeco:tesseract-platform:5.5.3-1.5.14")
+        implementation("com.drewnoakes:metadata-extractor:2.19.0")
+    }
         // One JVM implementation of the platform actuals, compiled into both targets.
         getByName("androidMain").kotlin.srcDir("src/jvmShared/kotlin")
         getByName("desktopMain").kotlin.srcDir("src/jvmShared/kotlin")

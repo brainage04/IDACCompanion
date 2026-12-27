@@ -76,6 +76,8 @@ tasks.named("preBuild") { dependsOn(checkTypedText) }
 
 dependencies {
     implementation(project(":shared"))
+    implementation("androidx.core:core-ktx:1.19.0")
+    implementation(libs.coroutines.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.runtime)
     implementation(libs.compose.ui)
@@ -83,6 +85,7 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation("androidx.exifinterface:exifinterface:1.4.1")
     androidTestImplementation(libs.compose.foundation)
     androidTestImplementation(libs.compose.ui.test)
     androidTestImplementation(libs.androidx.test.runner)

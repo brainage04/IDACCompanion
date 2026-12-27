@@ -33,6 +33,9 @@ data class PersonalBest(
     val timeMs: Int,
     val recordedOn: String,
     val note: String = "",
+    val sectionSplitsMs: List<Int> = emptyList(),
+    val grade: String = "",
+    val driverName: String = "",
 )
 
 @Serializable
@@ -73,10 +76,22 @@ data class Garage(
     data class BestResult(val garage: Garage, val kept: Boolean)
 
     /** One entry per course and style. A slower time than the saved one is not stored. */
-    fun upsertBest(courseId: Int, styleId: Int?, timeMs: Int, recordedOn: String, note: String): BestResult {
+    fun upsertBest(
+        courseId: Int,
+        styleId: Int?,
+        timeMs: Int,
+        recordedOn: String,
+        note: String,
+        sectionSplitsMs: List<Int> = emptyList(),
+        grade: String = "",
+        driverName: String = "",
+    ): BestResult {
         val existing = bests.firstOrNull { it.courseId == courseId && it.styleId == styleId }
         if (existing != null && existing.timeMs <= timeMs) return BestResult(this, kept = true)
-        val entry = PersonalBest(existing?.id ?: nextId, courseId, styleId, timeMs, recordedOn, note.trim())
+        val entry = PersonalBest(
+            existing?.id ?: nextId, courseId, styleId, timeMs, recordedOn, note.trim(),
+            sectionSplitsMs, grade.trim(), driverName.trim(),
+        )
         val updated = if (existing == null) bests + entry else bests.map { if (it.id == existing.id) entry else it }
         return BestResult(copy(nextId = if (existing == null) nextId + 1 else nextId, bests = updated), kept = false)
     }

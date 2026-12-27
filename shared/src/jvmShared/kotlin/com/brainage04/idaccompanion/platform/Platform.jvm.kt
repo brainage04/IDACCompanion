@@ -73,10 +73,25 @@ actual fun fileBlobStore(directory: String): BlobStore = object : BlobStore {
         val file = fileOf(key)
         file.parentFile.mkdirs()
         val temp = File(file.parentFile, "${file.name}.tmp")
-        temp.writeBytes(bytes)
-        temp.setLastModified(savedAtMs)
-        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        try {
+            temp.writeBytes(bytes)
+            temp.setLastModified(savedAtMs)
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
         Unit
+    }
+
+    override suspend fun delete(key: String) = withContext(Dispatchers.IO) {
+        fileOf(key).delete()
+        Unit
+    }
+
+    override suspend fun keys(): List<String> = withContext(Dispatchers.IO) {
+        val base = root.toFile()
+        if (!base.isDirectory) return@withContext emptyList()
+        base.listFiles()?.filter { it.isFile }?.map { it.name }?.sorted().orEmpty()
     }
 }
 

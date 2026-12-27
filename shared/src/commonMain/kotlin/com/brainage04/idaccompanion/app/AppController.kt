@@ -13,6 +13,7 @@ import com.brainage04.idaccompanion.catalog.search
 import com.brainage04.idaccompanion.domain.DisplayLanguage
 import com.brainage04.idaccompanion.domain.Glossary
 import com.brainage04.idaccompanion.garage.GarageRepository
+import com.brainage04.idaccompanion.platform.PhotoPicker
 import com.brainage04.idaccompanion.platform.TextStore
 import com.brainage04.idaccompanion.sega.ImageRepository
 import com.brainage04.idaccompanion.sega.RankingQuery
@@ -62,6 +63,7 @@ class AppController(
     val images: ImageRepository,
     options: LaunchOptions,
     saved: SavedScreen? = null,
+    val photoPicker: PhotoPicker? = null,
 ) {
     var tab by mutableStateOf(options.tab ?: Tab.Rankings)
     val settings = SettingsController(scope, settingsStore)

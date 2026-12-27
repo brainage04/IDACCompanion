@@ -280,7 +280,7 @@ private fun CatalogDetail(app: AppController, entry: CatalogEntry, wide: Boolean
 }
 
 /** Every course of the catalog by location, for the weather and route chips. Built once per catalog. */
-private class CourseVariants(catalog: Catalog) {
+internal class CourseVariants(catalog: Catalog) {
     private val byLocation: Map<String, List<Pair<CourseName, CatalogEntry>>> =
         catalog.entries.filter { it.kind == EntryKind.Course }.map { CourseName.parse(it.titleJa) to it }.groupBy { it.first.location }
 
@@ -301,7 +301,7 @@ private fun CourseDetail(app: AppController, entry: CatalogEntry) {
             val map: @Composable () -> Unit = { CourseMapCard(app, key, Modifier.then(if (sideBySide) Modifier.width(MAP_WIDTH) else Modifier.fillMaxWidth())) }
             val switcher: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-                    VariantSwitcher(app, entry, name, variants)
+                    VariantSwitcher(app, entry, name, variants) { app.catalogScreen.selected = it }
                     Panel(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(Space.gutter)) {
                             Fact("Class", "$classCode – ${glossary.className(classCode).text()}")
@@ -351,9 +351,14 @@ private fun CourseDetail(app: AppController, entry: CatalogEntry) {
     }
 }
 
-/** The weather and the route chips. Picking one opens the matching course in the catalog. */
 @Composable
-private fun VariantSwitcher(app: AppController, entry: CatalogEntry, name: CourseName, variants: List<Pair<CourseName, CatalogEntry>>) {
+internal fun VariantSwitcher(
+    app: AppController,
+    entry: CatalogEntry,
+    name: CourseName,
+    variants: List<Pair<CourseName, CatalogEntry>>,
+    onSelect: (CatalogEntry) -> Unit,
+) {
     val glossary = app.glossary
     val language = LocalDisplayLanguage.current
     val weathers = variants.map { it.first.weather }.distinct()
@@ -365,13 +370,13 @@ private fun VariantSwitcher(app: AppController, entry: CatalogEntry, name: Cours
                     SectionLabel("Weather")
                     ChipRow(weathers, name.weather, { glossary.weather(it).render(language) }, { weather ->
                         val target = variants.filter { it.first.weather == weather }
-                        app.catalogScreen.selected = (target.firstOrNull { it.first.direction == name.direction } ?: target.first()).second
+                        onSelect((target.firstOrNull { it.first.direction == name.direction } ?: target.first()).second)
                     }, icon = { IdacIcons.weather(it) }, key = { it })
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
                 SectionLabel("Route")
-                ChipRow(routes, routes.firstOrNull { it.second == entry }, { glossary.direction(it.first.direction).render(language) }, { app.catalogScreen.selected = it.second }, icon = { IdacIcons.direction(it.first.direction) }, key = { it.first.direction })
+                ChipRow(routes, routes.firstOrNull { it.second == entry }, { glossary.direction(it.first.direction).render(language) }, { onSelect(it.second) }, icon = { IdacIcons.direction(it.first.direction) }, key = { it.first.direction })
             }
         }
     }

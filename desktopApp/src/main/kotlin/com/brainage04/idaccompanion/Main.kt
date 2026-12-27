@@ -141,8 +141,9 @@ fun main(args: Array<String>) {
             icon = icon,
             state = rememberWindowState(position = WindowPosition(Alignment.Center), size = DpSize(parsed.width.dp, parsed.height.dp)),
         ) {
+            val photoPicker = remember(window) { DesktopPhotoPicker(window) }
             IdacApp(
-                environment = AppEnvironment(parsed.dataDir.path, parsed.options, zoomEnabled = true),
+                environment = AppEnvironment(parsed.dataDir.path, parsed.options, zoomEnabled = true, photoPicker = photoPicker),
                 onController = { app -> if (training) scope.launch { trainingRun(app); exitApplication() } },
             )
         }

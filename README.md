@@ -80,7 +80,7 @@ On desktop the interface zooms from 75% to 200% with `Ctrl +`, `Ctrl -`, `Ctrl 0
 
 ## Garage
 
-Everything in the Garage is typed in by hand and stored in one file, `garage.json`:
+Times are entered by hand or scanned from a cabinet result photo, and cars and checklists are typed in by hand. Everything is stored in one file, `garage.json`:
 
 - **Android:** the app's private files directory.
 - **Linux:** `$XDG_DATA_HOME/idac-companion/garage.json`, or `~/.local/share/idac-companion/garage.json`. `--data-dir DIR` picks another folder.
@@ -88,6 +88,8 @@ Everything in the Garage is typed in by hand and stored in one file, `garage.jso
 On a window 840 dp wide or more the Garage puts the profile and four totals in a full-width header and lays the times, cars and unlock lists out in columns. Narrower windows keep one column.
 
 The Garage holds a player name and Aime card note, your cars (with class, nickname and notes), one best time per course and car, and unlock checklists. Car styles (136) and paint colors (353) come from the catalog. Avatar and decor items are free text, because SEGA publishes no list of them.
+
+The Times section has a **Scan photo** button. On Android a photo shared or opened into the app also starts a scan. The app reads the result screen on the device with Japanese and English recognition, fills the confirmation sheet (course, car, weather, route, driver, grade, lap time and section splits), and saves the edited time to the Garage. A time also saves its section splits, grade and driver name. The selected photo is kept only while the scan is running or being restored. It is deleted when the scan finishes, fails or is cancelled, and abandoned pending photos are removed a day later.
 
 A time you save is compared with the live board for the same course and car (the all-cars board when no car is set). The card shows the gap to the record, the gap to the 100th place, and the place it would take. A board with fewer than 100 records has no cut-off row, and a time slower than every listed record shows no place.
 
@@ -131,6 +133,7 @@ The MIT licence in `LICENSE` covers the code. It does not cover these files:
 
 - `data/const.json`, the course descriptions in `data/names.json`, and what is packed from them belong to SEGA.
 - The fonts are Noto Sans CJK JP under the SIL Open Font License in `fonts/OFL.txt`.
+- The OCR language models in `shared/src/desktopMain/resources/tessdata/` (`jpn.traineddata`, `eng.traineddata`) are Tesseract traineddata under the Apache License 2.0 in the LICENSE file beside them.
 - The Gradle wrapper is under the Apache License 2.0.
 
 SEGA has no part in this app. Initial D belongs to Shuichi Shigeno and Kodansha.

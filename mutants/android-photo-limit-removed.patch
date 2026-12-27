@@ -1,0 +1,13 @@
+diff --git a/androidApp/src/main/kotlin/com/brainage04/idaccompanion/AndroidPhotoPicker.kt b/androidApp/src/main/kotlin/com/brainage04/idaccompanion/AndroidPhotoPicker.kt
+index 092b7e1..2a5d6b2 100644
+--- a/androidApp/src/main/kotlin/com/brainage04/idaccompanion/AndroidPhotoPicker.kt
++++ b/androidApp/src/main/kotlin/com/brainage04/idaccompanion/AndroidPhotoPicker.kt
+@@ -149,7 +149,7 @@ internal fun readLimitedPhoto(input: InputStream, maxBytes: Int = MAX_PHOTO_BYTE
+         while (true) {
+             val count = stream.read(buffer)
+             if (count < 0) return output.toByteArray()
+-            if (output.size() + count > maxBytes) throw PhotoException("Choose a photo under 32 MB.")
++            if (output.size() + count > maxBytes * 2) throw PhotoException("Choose a photo under 32 MB.")
+             output.write(buffer, 0, count)
+         }
+     }

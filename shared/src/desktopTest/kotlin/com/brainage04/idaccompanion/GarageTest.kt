@@ -90,6 +90,32 @@ class GarageTest {
     }
 
     @Test
+    fun oldBestLoadsAndFasterScanKeepsItsFields() = runTest {
+        val store = MemoryStore("""{"format":1,"nextId":2,"bests":[{"id":1,"courseId":12,"timeMs":210000,"recordedOn":"2026-12-01"}]}""")
+        val controller = GarageController(this, FileGarageRepository(store), SegaApi(RecordedFetcher(sampleFiles())))
+        controller.start()
+        advanceUntilIdle()
+        val old = controller.garage.bests.single()
+        assertEquals(emptyList(), old.sectionSplitsMs)
+        assertEquals("", old.grade)
+        assertEquals("", old.driverName)
+        val splits = listOf(62_123, 125_456)
+        assertNull(controller.addBest(12, null, "3:21.558", "Scanned photo", splits, "E5", "セガ2"))
+        advanceUntilIdle()
+        assertIs<GapState.Ready>(controller.gaps.getValue(old.id))
+        assertEquals("A time at least this fast is already saved for this course and car.",
+            controller.addBest(12, null, "3:22.000", "Scanned photo", emptyList(), "B6", "Other"))
+        advanceUntilIdle()
+        val saved = FileGarageRepository(store).load().bests.single()
+        assertEquals(old.id, saved.id)
+        assertEquals(201_558, saved.timeMs)
+        assertEquals("Scanned photo", saved.note)
+        assertEquals(splits, saved.sectionSplitsMs)
+        assertEquals("E5", saved.grade)
+        assertEquals("セガ2", saved.driverName)
+    }
+
+    @Test
     fun `a garage file that cannot be read is reported and never overwritten`() = runTest {
         val broken = MemoryStore("{ not json")
         val repository = FileGarageRepository(broken)
@@ -108,6 +134,25 @@ class GarageTest {
         val garage = FileGarageRepository(store).load()
         assertEquals("A", garage.profile.playerName)
         assertEquals(5, garage.nextId)
+    }
+
+    @Test
+    fun unchangedOfflineReloadKeepsReadyGapsWithoutRefreshing() = runTest {
+        val fetcher = SwitchFetcher(RecordedFetcher(sampleFiles()))
+        var nowMs = 1_000_000L
+        val api = SegaApi(fetcher, now = { nowMs })
+        val controller = GarageController(this, FileGarageRepository(MemoryStore()), api)
+        controller.start()
+        advanceUntilIdle()
+        assertNull(controller.addBest(12, null, "3:06.000", ""))
+        advanceUntilIdle()
+        val bestId = controller.garage.bests.single().id
+        assertIs<GapState.Ready>(controller.gaps[bestId])
+        fetcher.online = false
+        nowMs += 10 * 60 * 1000L
+        controller.reload()
+        advanceUntilIdle()
+        assertIs<GapState.Ready>(controller.gaps[bestId])
     }
 
     @Test

@@ -62,11 +62,16 @@ import com.brainage04.idaccompanion.app.Tab
 import com.brainage04.idaccompanion.catalog.Catalog
 import com.brainage04.idaccompanion.domain.Glossary
 import com.brainage04.idaccompanion.garage.FileGarageRepository
+import com.brainage04.idaccompanion.platform.BlobStore
 import com.brainage04.idaccompanion.platform.Fetcher
+import com.brainage04.idaccompanion.platform.PhotoPicker
+import com.brainage04.idaccompanion.platform.TextRecognizer
+import com.brainage04.idaccompanion.platform.platformOcr
 import com.brainage04.idaccompanion.platform.exposeTags
 import com.brainage04.idaccompanion.platform.fileBlobStore
 import com.brainage04.idaccompanion.platform.fileTextStore
 import com.brainage04.idaccompanion.platform.platformFetcher
+import kotlinx.coroutines.flow.Flow
 import com.brainage04.idaccompanion.resources.Res
 import com.brainage04.idaccompanion.sega.ImageRepository
 import com.brainage04.idaccompanion.sega.SegaApi
@@ -89,6 +94,10 @@ class AppEnvironment(
     val options: LaunchOptions = LaunchOptions(),
     val zoomEnabled: Boolean = false,
     val fetcher: Fetcher? = null,
+    val photoPicker: PhotoPicker? = null,
+    val recognizeText: TextRecognizer? = null,
+    val resume: Flow<Unit>? = null,
+    val scanStore: BlobStore? = null,
 )
 
 private class Assets(val catalog: Catalog, val glossary: Glossary)
@@ -134,6 +143,7 @@ private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -
             images = ImageRepository(fetcher, cache),
             options = environment.options,
             saved = saved,
+            photoPicker = environment.photoPicker,
         )
     }
     val saver = Saver<AppController, String>(
@@ -144,6 +154,7 @@ private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -
     LaunchedEffect(app) { onController(app) }
     if (!app.settings.loaded) return
     LaunchedEffect(app) { onFullyDrawn() }
+    LaunchedEffect(app, environment.resume) { environment.resume?.collect { app.garage.reload() } }
     var showSettings by remember { mutableStateOf(false) }
     val chrome = Chrome(app.canGoBack, app.canGoForward, app::goBack, app::goForward, onSettings = { showSettings = true })
     val base = LocalDensity.current
@@ -153,6 +164,9 @@ private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -
         LocalChrome provides chrome,
     ) {
         Shell(app, environment.zoomEnabled)
+        val recognizer = environment.recognizeText ?: platformOcr
+        val scanStore = remember(environment.dataDirectory, environment.scanStore) { environment.scanStore ?: fileBlobStore("${environment.dataDirectory}/scan") }
+        if (recognizer != null) app.photoPicker?.let { picker -> ScanSheet(app, picker, recognizer, scanStore) }
         if (showSettings) SettingsDialog(app.settings, environment.zoomEnabled, onDismiss = { showSettings = false })
     }
 }

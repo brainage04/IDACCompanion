@@ -33,7 +33,11 @@ compose.desktop {
         mainClass = "com.brainage04.idaccompanion.MainKt"
         // Main.kt sets the X11 window class through reflection so the taskbar matches the .desktop file.
         jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
+        jvmArgs += "--enable-native-access=ALL-UNNAMED"
         buildTypes.release {
+            proguard {
+                configurationFiles.from(layout.projectDirectory.file("proguard-rules.pro"))
+            }
             aot {
                 mode = when (aotMode) {
                     "aot" -> AotMode.AotPrebuild
@@ -66,6 +70,8 @@ fun patchSkikoTask(taskName: String, buildType: String) = tasks.register<Exec>(t
 
 val patchSkikoRelease = patchSkikoTask("patchSkikoForNixosRelease", "main-release")
 val patchSkikoMain = patchSkikoTask("patchSkikoForNixos", "main")
+// AOT training launches the desktop app; keep it from competing with desktop Compose tests for the X display.
+tasks.matching { it.name == "createReleaseAotArchive" }.configureEach { mustRunAfter(":shared:desktopTest") }
 tasks.matching { it.name == "createReleaseDistributable" }.configureEach { finalizedBy(patchSkikoRelease) }
 tasks.matching { it.name == "createDistributable" }.configureEach { finalizedBy(patchSkikoMain) }
 

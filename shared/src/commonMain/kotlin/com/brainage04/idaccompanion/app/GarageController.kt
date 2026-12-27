@@ -63,6 +63,24 @@ class GarageController(
         }
     }
 
+    /** Re-reads the garage file, for when another activity instance saved a newer best. */
+    fun reload() {
+        if (!loaded) return
+        scope.launch {
+            val changed = try {
+                val loaded = repository.load()
+                val differs = loaded != garage
+                garage = loaded
+                problem = null
+                differs
+            } catch (e: GarageUnreadableException) {
+                problem = e.message
+                true
+            }
+            if (changed) refreshGaps()
+        }
+    }
+
     fun setProfile(profile: Profile) = mutate { it.withProfile(profile) }
 
     fun addCar(carId: Int, styleClass: String, nickname: String, notes: String) = mutate { it.addCar(carId, styleClass, nickname, notes) }
@@ -70,11 +88,20 @@ class GarageController(
     fun removeCar(id: Long) = mutate { it.removeCar(id) }
 
     /** Returns an error message for the form, or null when the time was accepted. */
-    fun addBest(courseId: Int, styleId: Int?, timeText: String, note: String): String? {
+    fun addBest(
+        courseId: Int,
+        styleId: Int?,
+        timeText: String,
+        note: String,
+        sectionSplitsMs: List<Int> = emptyList(),
+        grade: String = "",
+        driverName: String = "",
+    ): String? {
         val timeMs = LapTime.parse(timeText) ?: return "Enter the time as m:ss.mmm, for example 2:23.010."
-        val result = garage.upsertBest(courseId, styleId, timeMs, todayIso(), note)
-        if (result.kept) return "A time at least this fast is already saved for this course and car."
-        mutate(then = ::refreshGaps) { it.upsertBest(courseId, styleId, timeMs, todayIso(), note).garage }
+        val date = todayIso()
+        fun update(current: Garage) = current.upsertBest(courseId, styleId, timeMs, date, note, sectionSplitsMs, grade, driverName)
+        if (update(garage).kept) return "A time at least this fast is already saved for this course and car."
+        mutate(then = ::refreshGaps) { update(it).garage }
         return null
     }
 

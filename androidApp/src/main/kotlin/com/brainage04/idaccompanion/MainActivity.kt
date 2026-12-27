@@ -15,18 +15,43 @@ import com.brainage04.idaccompanion.domain.DisplayLanguage
 import com.brainage04.idaccompanion.ui.AppEnvironment
 import com.brainage04.idaccompanion.ui.IdacApp
 import com.brainage04.idaccompanion.ui.isDarkTheme
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 class MainActivity : ComponentActivity() {
+    private var photoPicker: AndroidPhotoPicker? = null
+    private val resumeSignal = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private var resumedOnce = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val options = intent.launchOptions()
         applySystemBars(options.darkTheme ?: isNightMode())
-        val environment = AppEnvironment(dataDirectory = filesDir.path, options = options)
+        val picker = AndroidPhotoPicker(this)
+        photoPicker = picker
+        if (savedInstanceState == null) picker.acceptIntent(intent)
+        val environment = AppEnvironment(dataDirectory = filesDir.path, options = options, photoPicker = picker, resume = resumeSignal)
         setContent {
             val dark = isDarkTheme(options.darkTheme)
             SideEffect { applySystemBars(dark) }
             IdacApp(environment, onFullyDrawn = ::reportFullyDrawn)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (resumedOnce) resumeSignal.tryEmit(Unit) else resumedOnce = true
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        photoPicker?.acceptIntent(intent)
+    }
+
+    override fun onDestroy() {
+        photoPicker?.close()
+        photoPicker = null
+        super.onDestroy()
     }
 
     private fun isNightMode() =

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -66,6 +67,7 @@ import com.brainage04.idaccompanion.catalog.CatalogEntry
 import com.brainage04.idaccompanion.catalog.EntryKind
 import com.brainage04.idaccompanion.catalog.RouteClass
 import com.brainage04.idaccompanion.catalog.StrKey
+import com.brainage04.idaccompanion.domain.CourseName
 import com.brainage04.idaccompanion.domain.Gap
 import com.brainage04.idaccompanion.domain.TOP_CUTOFF_RANK
 import com.brainage04.idaccompanion.domain.LapTime
@@ -220,12 +222,17 @@ private fun ProfileDialog(g: GarageController, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun SectionBar(count: String, actionLabel: String, onAction: () -> Unit, enabled: Boolean) {
-    Row(Modifier.fillMaxWidth().heightIn(min = ACTIONS_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+private fun SectionBar(count: String, actionLabel: String, onAction: () -> Unit, enabled: Boolean, scan: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = ACTIONS_HEIGHT), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
         SectionLabel(count, Modifier.weight(1f))
-        ArcadeButton(onClick = onAction, enabled = enabled, modifier = Modifier.uiTag("section-action", actionLabel)) {
-            Icon(Icons.Filled.Add, contentDescription = null)
-            Text(actionLabel)
+        Row(Modifier.width(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
+            if (scan != null) {
+                ArcadeButton(onClick = scan, enabled = enabled, modifier = Modifier.weight(1f).uiTag("scan-photo")) { Text("Scan photo") }
+            }
+            ArcadeButton(onClick = onAction, enabled = enabled, modifier = Modifier.weight(1f).uiTag("section-action", actionLabel)) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Text(actionLabel)
+            }
         }
     }
 }
@@ -281,7 +288,12 @@ private fun TimesSection(app: AppController, layout: GarageLayout) {
     val g = app.garage
     var adding by rememberSaveable { mutableStateOf(false) }
     LazyVerticalGrid(layout.columns, Modifier.fillMaxSize(), contentPadding = GRID_PADDING, horizontalArrangement = Arrangement.spacedBy(Space.tight), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-        fullWidth("bar") { SectionBar("${g.garage.bests.size} ${if (g.garage.bests.size == 1) "time" else "times"}", "Add time", { adding = true }, g.problem == null) }
+        fullWidth("bar") {
+            SectionBar(
+                "${g.garage.bests.size} ${if (g.garage.bests.size == 1) "time" else "times"}",
+                "Add time", { adding = true }, g.problem == null, app.photoPicker?.let { it::choose },
+            )
+        }
         if (g.garage.bests.isEmpty()) {
             fullWidth("empty") { EmptyState("No times yet", Modifier.heightIn(min = EMPTY_MIN_HEIGHT), body = "Log a best time to see its gap to the live record and top 100.") }
         } else {
@@ -318,6 +330,12 @@ private fun BestCard(app: AppController, best: PersonalBest, modifier: Modifier)
             Row(Modifier.padding(top = Space.tight, end = Space.gutter), verticalAlignment = Alignment.Bottom) {
                 Text(LapTime.format(best.timeMs), Modifier.weight(1f), style = LocalArcadeType.current.numberBig)
                 Text(best.recordedOn, style = MaterialTheme.typography.bodySmall.merge(NumericStyle), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (best.driverName.isNotBlank() || best.grade.isNotBlank()) {
+                Text(listOf(best.driverName, best.grade).filter(String::isNotBlank).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (best.sectionSplitsMs.isNotEmpty()) {
+                Text(best.sectionSplitsMs.joinToString(" · ", prefix = "Splits  ", transform = LapTime::format), style = MaterialTheme.typography.bodySmall.merge(NumericStyle))
             }
             if (best.note.isNotBlank()) {
                 Text(best.note, Modifier.padding(end = Space.gutter, top = Space.hairline), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -525,40 +543,79 @@ internal fun AddCarDialog(app: AppController, prefill: CatalogEntry?, onDismiss:
 }
 
 @Composable
-private fun AddTimeDialog(app: AppController, onDismiss: () -> Unit) {
+internal fun AddTimeDialog(app: AppController, onDismiss: () -> Unit, scan: ScannedTime? = null) {
     val language = LocalDisplayLanguage.current
     val courses = remember(app.catalog) { app.catalog.entries.filter { it.kind == EntryKind.Course } }
     val cars = remember(app.catalog) { app.catalog.entries.filter { it.kind == EntryKind.Car } }
-    var courseId by rememberSaveable { mutableStateOf(courses.first().id) }
-    val course = courses.find { it.id == courseId } ?: courses.first()
-    var carId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var courseId by rememberSaveable { mutableStateOf(if (scan == null) courses.first().id else scan.courseId) }
+    val course = courses.find { it.id == courseId }
+    var carId by rememberSaveable { mutableStateOf(scan?.carId) }
     val car = cars.find { it.id == carId }
-    var styleClass by rememberSaveable { mutableStateOf<String?>(null) }
-    val time = rememberTextFieldState()
+    fun defaultClass(picked: CatalogEntry?, selected: CatalogEntry?): String? {
+        if (scan == null) return picked?.classCodes?.firstOrNull()
+        val routeClass = selected?.classCodes?.firstOrNull()
+        return routeClass?.takeIf { it in picked?.classCodes.orEmpty() } ?: picked?.classCodes?.firstOrNull()
+    }
+    var classTouched by rememberSaveable { mutableStateOf(false) }
+    var styleClass by rememberSaveable { mutableStateOf(defaultClass(car, course)) }
+    LaunchedEffect(courseId, carId) {
+        if (scan != null && !classTouched) styleClass = defaultClass(car, course)
+    }
+    val time = rememberTextFieldState(scan?.time.orEmpty())
+    val driver = rememberTextFieldState(scan?.driver.orEmpty())
+    val grade = rememberTextFieldState(scan?.grade.orEmpty())
+    val splits = rememberTextFieldState(scan?.splits.orEmpty())
+    var splitError by rememberSaveable { mutableStateOf(false) }
     val note = rememberTextFieldState()
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(time) { snapshotFlow { time.text.toString() }.drop(1).collect { error = null } }
-    FormDialog("Add time", "Save", onConfirm = {
-        val styleId = car?.let { styleIdOf(it.id, styleClass ?: it.classCodes.first()) }
-        error = app.garage.addBest(course.id, styleId, time.text.toString(), note.text.toString())
+    FormDialog(if (scan == null) "Add time" else "Check result", "Save", onConfirm = {
+        if (course == null) return@FormDialog
+        val splitTimes = if (splits.text.isBlank()) emptyList() else splits.text.split(',').map {
+            LapTime.parse(it) ?: run {
+                splitError = true
+                return@FormDialog
+            }
+        }
+        splitError = false
+        val styleId = car?.let { chosen -> styleClass?.let { styleIdOf(chosen.id, it) } }
+        error = app.garage.addBest(
+            course.id, styleId, time.text.toString(), if (scan == null) note.text.toString() else "Scanned photo",
+            splitTimes, grade.text.toString(), driver.text.toString(),
+        )
         if (error == null) onDismiss()
-    }, onDismiss = onDismiss) {
-        PickerField("Course", app.glossary.title(course).text(), onClick = { picking = "course" })
-        PickerField("Car", car?.title ?: "Any car", onClick = { picking = "car" })
-        car?.let { chosen -> ChipRow(chosen.classCodes, styleClass ?: chosen.classCodes.first(), { it }, { styleClass = it }) }
-        TextInput(time, "Time (m:ss.mmm)", isError = error != null, supporting = error)
-        TextInput(note, "Note (optional)")
+    }, onDismiss = onDismiss, enabled = course != null && app.garage.loaded && app.garage.problem == null, scanning = scan != null) {
+        PickerField("Course", course?.let { app.glossary.title(it).text() } ?: "Choose course", onClick = { picking = "course" }, modifier = scanTag(scan, "course"))
+        if (scan != null && course != null) {
+            val variants = remember(app.catalog) { CourseVariants(app.catalog) }.of(course)
+            if (variants.size > 1) VariantSwitcher(app, course, CourseName.parse(course.titleJa), variants) { courseId = it.id }
+        }
+        PickerField("Car", car?.title ?: "Any car", onClick = { picking = "car" }, modifier = scanTag(scan, "car"))
+        car?.let { chosen -> ChipRow(chosen.classCodes, styleClass, { it }, { styleClass = it; classTouched = true }) }
+        TextInput(time, "Time (m:ss.mmm)", scanTag(scan, "time"), isError = error != null, supporting = error)
+        if (scan == null) {
+            TextInput(note, "Note (optional)")
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
+                TextInput(driver, "Driver name", Modifier.weight(2f).uiTag("driver"))
+                TextInput(grade, "Grade", Modifier.weight(1f).uiTag("grade"))
+            }
+            TextInput(splits, "Section splits", Modifier.uiTag("splits"), singleLine = false, isError = splitError,
+                supporting = if (splitError) "Separate times with commas, for example 1:02.123, 2:05.456." else null)
+        }
     }
     when (picking) {
-        "course" -> PickerDialog("Course", courses.map { PickerItem(it.id, app.glossary.title(it).render(language)) }, course.id, onPick = { id ->
+        "course" -> PickerDialog("Course", courses.map { PickerItem(it.id, app.glossary.title(it).render(language)) }, courseId, onPick = { id ->
             courseId = id as Int
             picking = null
         }, onDismiss = { picking = null })
         "car" -> PickerDialog("Car", listOf(PickerItem(ANY_CAR, "Any car")) + cars.map { PickerItem(it.id, it.title, app.glossary.maker(it).render(language)) }, car?.id ?: ANY_CAR, onPick = { id ->
             val picked = cars.find { it.id == id }
             carId = picked?.id
-            styleClass = picked?.classCodes?.first()
+            if (scan == null || !classTouched || styleClass !in picked?.classCodes.orEmpty()) {
+                styleClass = defaultClass(picked, course)
+            }
             picking = null
         }, onDismiss = { picking = null })
     }
@@ -571,6 +628,7 @@ internal fun FormDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     enabled: Boolean = true,
+    scanning: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -584,8 +642,10 @@ internal fun FormDialog(
                 SectionRibbon(title, color = LocalExtras.current.signalRed)
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.gap)) { content() }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss, modifier = Modifier.uiTag("dialog-cancel")) { Text("Cancel") }
-                    ArcadeButton(onClick = onConfirm, enabled = enabled, modifier = Modifier.padding(start = Space.tight).uiTag("dialog-confirm")) { Text(confirmLabel) }
+                    TextButton(onClick = onDismiss, modifier = Modifier.uiTag(if (scanning) "close" else "dialog-cancel")) { Text("Cancel") }
+                    if (confirmLabel.isNotEmpty()) {
+                        ArcadeButton(onClick = onConfirm, enabled = enabled, modifier = Modifier.padding(start = Space.tight).uiTag(if (scanning) "save" else "dialog-confirm")) { Text(confirmLabel) }
+                    }
                 }
             }
         }

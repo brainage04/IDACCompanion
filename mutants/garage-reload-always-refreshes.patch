@@ -1,0 +1,13 @@
+diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt
+index a6fe422..fc32d21 100644
+--- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt
++++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt
+@@ -77,7 +77,7 @@ class GarageController(
+                 problem = e.message
+                 true
+             }
+-            if (changed) refreshGaps()
++            refreshGaps()
+         }
+     }
+ 

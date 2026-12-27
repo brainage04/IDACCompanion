@@ -14,6 +14,8 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileModificationDate
+import platform.Foundation.NSFileType
+import platform.Foundation.NSFileTypeRegular
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSLocale
 import platform.Foundation.NSMutableURLRequest
@@ -31,6 +33,8 @@ import platform.Foundation.stringWithContentsOfFile
 import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.writeToFile
 import platform.posix.memcpy
+
+actual val platformOcr: TextRecognizer? = null
 
 private const val REQUEST_TIMEOUT_S = 30.0
 private const val MS_PER_S = 1000.0
@@ -100,6 +104,22 @@ actual fun fileBlobStore(directory: String): BlobStore = object : BlobStore {
         check(bytes.toNSData().writeToFile(path, atomically = true)) { "cannot write $path" }
         val saved = NSDate.dateWithTimeIntervalSince1970(savedAtMs / MS_PER_S)
         check(NSFileManager.defaultManager.setAttributes(mapOf<Any?, Any?>(NSFileModificationDate to saved), path, null)) { "cannot date $path" }
+    }
+
+    override suspend fun delete(key: String) = withContext(Dispatchers.Default) {
+        val path = pathOf(key)
+        if (NSFileManager.defaultManager.fileExistsAtPath(path)) {
+            check(NSFileManager.defaultManager.removeItemAtPath(path, null)) { "cannot delete $path" }
+        }
+    }
+
+    override suspend fun keys(): List<String> = withContext(Dispatchers.Default) {
+        val names = NSFileManager.defaultManager.contentsOfDirectoryAtPath(directory, null)?.mapNotNull { it as? String }.orEmpty()
+        names.filter { name ->
+            val path = "$directory/$name"
+            NSFileManager.defaultManager.fileExistsAtPath(path) &&
+                NSFileManager.defaultManager.attributesOfItemAtPath(path, null)?.get(NSFileType) == NSFileTypeRegular
+        }
     }
 }
 

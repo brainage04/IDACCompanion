@@ -66,6 +66,12 @@ class MemoryBlobStore : BlobStore {
         files[key] = StoredBlob(bytes, savedAtMs)
         writes++
     }
+
+    override suspend fun delete(key: String) {
+        files.remove(key)
+    }
+
+    override suspend fun keys(): List<String> = files.keys.toList()
 }
 
 /** A clock the test moves by hand. */
