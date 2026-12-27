@@ -116,10 +116,15 @@ class AppWindowTest {
 
     @Test
     fun crewShowsSavedDriverTimesOnPublicBoards() = window(Tab.Crew) { app ->
+        waitUntil("crew screen is shown", LOAD_LIMIT_MS) {
+            onAllNodes(hasTestTag("idac.crew.edit-me")).fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag(tag(Tab.Crew)).assertIsSelected()
         waitUntil("crew loaded", LOAD_LIMIT_MS) { app.tracking.loaded }
         app.tracking.addFriend(Friend("Player1"))
         waitUntil("driver time is on the course", LOAD_LIMIT_MS) {
-            onAllNodes(hasText("3:05.045")).fetchSemanticsNodes().isNotEmpty()
+            onAllNodes(hasText("3:05.045")).fetchSemanticsNodes().isNotEmpty() &&
+                onAllNodes(hasTestTag("idac.crew.course.12")).fetchSemanticsNodes().isNotEmpty()
         }
         assertTrue(onAllNodes(hasText("Player1")).fetchSemanticsNodes().isNotEmpty())
     }
