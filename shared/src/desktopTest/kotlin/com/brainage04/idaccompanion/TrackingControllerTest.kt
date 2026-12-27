@@ -5,10 +5,13 @@ package com.brainage04.idaccompanion
 import androidx.compose.runtime.snapshots.Snapshot
 import com.brainage04.idaccompanion.app.AppController
 import com.brainage04.idaccompanion.app.LaunchOptions
+import com.brainage04.idaccompanion.app.Loadable
 import com.brainage04.idaccompanion.app.Tab
 import com.brainage04.idaccompanion.garage.FileGarageRepository
+import com.brainage04.idaccompanion.platform.BlobStore
 import com.brainage04.idaccompanion.platform.FetchResult
 import com.brainage04.idaccompanion.platform.Fetcher
+import com.brainage04.idaccompanion.platform.StoredBlob
 import com.brainage04.idaccompanion.platform.TextStore
 import com.brainage04.idaccompanion.sega.ImageRepository
 import com.brainage04.idaccompanion.sega.RankingBoard
@@ -394,6 +397,122 @@ class TrackingControllerTest {
             runCurrent()
         }
         assertEquals(1, calls.count { it.endsWith("/const.json") })
+    }
+
+    @Test
+    fun startupSharesCourseListWhenCrewAcquiresFirst() = runTest {
+        val base = RecordedFetcher(sampleFiles())
+        val calls = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        val fetcher = object : Fetcher {
+            override suspend fun get(url: String): FetchResult {
+                calls += url
+                if (url.endsWith("/const.json")) gate.await()
+                return base.get(url)
+            }
+        }
+        val api = SegaApi(fetcher)
+        val saved = SegaJson.encodeToString(
+            TrackingSettings.serializer(),
+            TrackingSettings(friends = listOf(Friend("Player1"))),
+        )
+        profiles.text = saved
+        val crew = TrackingController(this, api, profiles, MemoryStore()) { "2026-12-27" }
+        crew.start()
+        repeat(2) {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+        assertEquals(1, calls.count { it.endsWith("/const.json") })
+        AppController(
+            scope = backgroundScope,
+            catalog = catalog,
+            glossary = glossary,
+            api = api,
+            garageRepository = FileGarageRepository(MemoryStore()),
+            settingsStore = MemoryStore(),
+            trackingStore = MemoryStore(saved),
+            trackingResults = MemoryStore(),
+            images = ImageRepository(RecordedFetcher(emptyMap())),
+            options = LaunchOptions(tab = Tab.Crew),
+        )
+        repeat(2) {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+        assertEquals(1, calls.count { it.endsWith("/const.json") })
+        gate.complete(Unit)
+        repeat(8) {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+        assertEquals(1, calls.count { it.endsWith("/const.json") })
+    }
+
+    @Test
+    fun startupSharesCourseListFailure() = runTest {
+        val calls = mutableListOf<String>()
+        val gate = CompletableDeferred<Unit>()
+        val fetcher = object : Fetcher {
+            override suspend fun get(url: String): FetchResult {
+                calls += url
+                if (url.endsWith("/const.json")) {
+                    gate.await()
+                    return FetchResult(503, ByteArray(0))
+                }
+                return FetchResult(404, ByteArray(0))
+            }
+        }
+        val saved = SegaJson.encodeToString(
+            TrackingSettings.serializer(),
+            TrackingSettings(friends = listOf(Friend("Player1"))),
+        )
+        val app = AppController(
+            scope = backgroundScope,
+            catalog = catalog,
+            glossary = glossary,
+            api = SegaApi(fetcher),
+            garageRepository = FileGarageRepository(MemoryStore()),
+            settingsStore = MemoryStore(),
+            trackingStore = MemoryStore(saved),
+            trackingResults = MemoryStore(),
+            images = ImageRepository(RecordedFetcher(emptyMap())),
+            options = LaunchOptions(tab = Tab.Crew),
+        )
+        repeat(3) {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+        assertEquals(1, calls.count { it.endsWith("/const.json") })
+        gate.complete(Unit)
+        repeat(6) {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+        assertEquals(1, calls.count { it.endsWith("/const.json") })
+        assertNotNull(app.tracking.problem)
+        assertTrue(app.rankings.const is Loadable.Failed)
+    }
+
+    @Test
+    fun uncachedCoursesReadTheDiskOnce() = runTest {
+        var reads = 0
+        val disk = object : BlobStore {
+            override suspend fun read(key: String): StoredBlob? {
+                reads++
+                return null
+            }
+
+            override suspend fun write(key: String, bytes: ByteArray, savedAtMs: Long) = Unit
+        }
+        val api = SegaApi(RecordedFetcher(sampleFiles()), disk = disk)
+        api.const()
+        assertEquals(1, reads)
     }
 
     @Test
