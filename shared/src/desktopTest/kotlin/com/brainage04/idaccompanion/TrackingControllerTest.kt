@@ -32,6 +32,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -497,6 +498,85 @@ class TrackingControllerTest {
         assertEquals(1, calls.count { it.endsWith("/const.json") })
         assertNotNull(app.tracking.problem)
         assertTrue(app.rankings.const is Loadable.Failed)
+    }
+
+    @Test
+    fun cancellingTheRankingsBoardLoadStillLetsCrewFinish() = runTest {
+        val base = RecordedFetcher(sampleFiles())
+        val gate = CompletableDeferred<Unit>()
+        var board12Calls = 0
+        val fetcher = object : Fetcher {
+            override suspend fun get(url: String): FetchResult {
+                if (url.endsWith("ta_course-12_area-all_car-all.json")) {
+                    board12Calls++
+                    gate.await()
+                }
+                return base.get(url)
+            }
+        }
+        val results = MemoryStore()
+        val app = AppController(
+            scope = backgroundScope,
+            catalog = catalog,
+            glossary = glossary,
+            api = SegaApi(fetcher),
+            garageRepository = FileGarageRepository(MemoryStore()),
+            settingsStore = MemoryStore(),
+            trackingStore = MemoryStore(),
+            trackingResults = results,
+            images = ImageRepository(RecordedFetcher(emptyMap())),
+            options = LaunchOptions(tab = Tab.Rankings),
+        )
+        fun settle(rounds: Int = 3) {
+            repeat(rounds) {
+                runCurrent()
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+            }
+        }
+        settle(6)
+        assertTrue(app.rankings.const is Loadable.Ready)
+        app.showCourseBoard(12)
+        settle()
+        assertEquals(1, board12Calls)
+        app.tracking.addFriend(Friend("Player1"))
+        settle(80)
+        assertNull(app.tracking.lastScanAt)
+        app.showCourseBoard(0)
+        settle(10)
+        assertEquals(2, board12Calls)
+        gate.complete(Unit)
+        settle(120)
+        assertNotNull(app.tracking.lastScanAt)
+        assertTrue(app.tracking.hits.isNotEmpty())
+        assertTrue(results.writes >= 1)
+    }
+
+    @Test
+    fun forcedReloadFetchesWhenTheSharedLoadCameFromDisk() = runTest {
+        val diskGate = CompletableDeferred<Unit>()
+        val diskBytes = """{"calcDate":"1999/01/01","records":[]}""".encodeToByteArray()
+        val disk = object : BlobStore {
+            override suspend fun read(key: String): StoredBlob {
+                diskGate.await()
+                return StoredBlob(diskBytes, 1_800_000_000_000L)
+            }
+
+            override suspend fun write(key: String, bytes: ByteArray, savedAtMs: Long) = Unit
+        }
+        val recorded = RecordedFetcher(sampleFiles())
+        val api = SegaApi(recorded, disk = disk, now = { 1_800_000_000_000L })
+        val query = RankingQuery.TimeAttack(12, null, null)
+        val slow = async { api.board(query, refresh = false) }
+        runCurrent()
+        val forced = async { api.board(query, refresh = true) }
+        runCurrent()
+        diskGate.complete(Unit)
+        val cached = slow.await()
+        val fresh = forced.await()
+        assertEquals("1999/01/01", cached.calcDate)
+        assertEquals("2026/12/20 22:25:03", fresh.calcDate)
+        assertEquals(1, recorded.requests.count { it.endsWith("ta_course-12_area-all_car-all.json") })
     }
 
     @Test
