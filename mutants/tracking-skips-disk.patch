@@ -1,5 +1,5 @@
 diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/sega/SegaApi.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/sega/SegaApi.kt
-index 4ebfe57..94959a0 100644
+index 4ebfe57..59ddc69 100644
 --- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/sega/SegaApi.kt
 +++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/sega/SegaApi.kt
 @@ -207,7 +207,7 @@ class SegaApi(
@@ -7,7 +7,7 @@ index 4ebfe57..94959a0 100644
          peek<T>(file)?.let { return it }
          val blob = try {
 -            disk?.read(file)
-+            null
++            null as com.brainage04.idaccompanion.platform.StoredBlob?
          } catch (e: CancellationException) {
              throw e
          } catch (e: Exception) {
