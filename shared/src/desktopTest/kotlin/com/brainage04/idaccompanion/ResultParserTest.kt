@@ -581,6 +581,28 @@ class ResultParserTest {
     val mergedCropped = parseResult("Goal Time 2'26\"6Té 1'02\"123")
     assertNull(mergedCropped.lapTimeMs)
     assertEquals(listOf(62_123), mergedCropped.sectionSplitsMs)
+    for (text in listOf(
+        "Goal Time 226\"6Té 1'02\"123",
+        "TIME: 2'26\"6Té 1'02\"123",
+        "タイム: 2'26\"6Té 1'02\"123",
+    )) {
+        val croppedLabel = parseResult(text)
+        assertNull(croppedLabel.lapTimeMs, text)
+        assertEquals(listOf(62_123), croppedLabel.sectionSplitsMs, text)
+    }
+    val compactReconciled = reconcileOcrLines(
+        listOf(OcrLine("Goal Time 226\"6Té 1'02\"123", 0, 0, 300, 20)),
+        listOf(OcrLine("1'02\"123", 180, 0, 300, 20)),
+    )
+    val compactDraft = parse(*compactReconciled.toTypedArray())
+    assertNull(compactDraft.lapTimeMs)
+    assertEquals(listOf(62_123), compactDraft.sectionSplitsMs)
+    val carWithTime = parseResult("CAR: IMPREZA WRX STI (GDBF) 3:21.558", catalog)
+    assertEquals(201_558, carWithTime.lapTimeMs)
+    assertEquals(catalog.entries.first { it.kind == com.brainage04.idaccompanion.catalog.EntryKind.Car && it.title.contains("(GDBF)") }.id, carWithTime.carId(catalog))
+    val fullCarWithTime = parseResult("CAR: SILEIGHTY 3:21.558", catalog)
+    assertEquals(201_558, fullCarWithTime.lapTimeMs)
+    assertNotNull(fullCarWithTime.carId(catalog))
     val mergedReconciled = reconcileOcrLines(
         listOf(OcrLine("Goal Time 2'26\"6Té 1'02\"123", 0, 0, 300, 20)),
         listOf(OcrLine("1'02\"123", 180, 0, 300, 20)),

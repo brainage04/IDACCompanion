@@ -17,7 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-private const val MAX_OCR_SIDE = 2048
 
 actual val platformOcr: TextRecognizer? = ::recognizeText
 

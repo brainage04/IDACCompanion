@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import com.brainage04.idaccompanion.platform.MAX_PHOTO_BYTES
 import com.brainage04.idaccompanion.platform.PhotoException
 import com.brainage04.idaccompanion.platform.PhotoPicker
 import java.io.File
@@ -22,7 +23,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withContext
 
 private const val CAPTURES_FOLDER = "captures"
-private const val MAX_PHOTO_BYTES = 32 * 1024 * 1024
 internal const val CAPTURE_KEY = "photoCapture"
 private const val CHOOSE_PHOTO = 0
 private const val TAKE_PHOTO = 1

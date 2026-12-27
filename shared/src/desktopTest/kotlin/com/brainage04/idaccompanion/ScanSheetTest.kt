@@ -310,6 +310,37 @@ class ScanSheetTest {
     }
 
     @Test
+    fun replacingAnActiveScanLeavesNoPendingPhoto() {
+        val picker = FakePhotoPicker()
+        val store = MemoryBlobStore()
+        val firstGate = CompletableDeferred<Unit>()
+        val secondGate = CompletableDeferred<Unit>()
+        var calls = 0
+        window(picker, { bytes ->
+            calls++
+            if (calls == 1) firstGate.await() else secondGate.await()
+            bytes.decodeToString().lines()
+        }, store) { app ->
+            picker.enqueue(resultLines)
+            picker.enqueue(resultLines)
+            onNodeWithTag("idac.garage.scan-photo").performClick()
+            waitUntil("first scan pauses", LOAD_LIMIT_MS) { calls == 1 }
+            waitUntil("first pending photo is stored", LOAD_LIMIT_MS) { store.files.size == 1 }
+            val firstKey = store.files.keys.single()
+            picker.choose()
+            waitUntil("second scan starts", LOAD_LIMIT_MS) { calls == 2 }
+            waitUntil("first pending photo is removed", LOAD_LIMIT_MS) { firstKey !in store.files.keys }
+            waitUntil("only the second pending photo remains", LOAD_LIMIT_MS) { store.files.size == 1 }
+            secondGate.complete(Unit)
+            waitUntil("the second confirm sheet opens", LOAD_LIMIT_MS) {
+                onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty()
+            }
+            waitUntil("pending is removed after completion", LOAD_LIMIT_MS) { store.files.isEmpty() }
+            assertTrue(app.garage.garage.bests.isEmpty())
+        }
+    }
+
+    @Test
     fun failedPendingPublicationLeavesNoTemporaryFile() = runBlocking {
         val storeDir = Files.createTempDirectory("idac-blob-fail").toFile()
         try {

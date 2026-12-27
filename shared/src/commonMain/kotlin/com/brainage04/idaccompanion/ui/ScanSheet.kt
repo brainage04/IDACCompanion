@@ -127,13 +127,16 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
                 state = Failed("That photo could not be opened.")
                 return@collect
             }
+            val previousScanId = pendingScanId
             val scanId = "scan-${nowMs()}-${Random.nextInt()}"
             try {
                 savePending(pendingStore, scanId, bytes)
                 pendingScanId = scanId
                 state = Reading(scanId, bytes)
+                if (previousScanId != null && previousScanId != scanId) clearPending(pendingStore, previousScanId)
             } catch (e: PhotoException) {
                 clearPending(pendingStore, scanId)
+                previousScanId?.let { clearPending(pendingStore, it) }
                 pendingScanId = null
                 state = Failed(e.message.orEmpty())
             }

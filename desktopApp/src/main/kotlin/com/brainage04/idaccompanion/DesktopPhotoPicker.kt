@@ -1,5 +1,6 @@
 package com.brainage04.idaccompanion
 
+import com.brainage04.idaccompanion.platform.MAX_PHOTO_BYTES
 import com.brainage04.idaccompanion.platform.PhotoException
 import com.brainage04.idaccompanion.platform.PhotoPicker
 import java.awt.EventQueue
@@ -17,7 +18,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.withContext
 
 private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png")
-private const val MAX_PHOTO_BYTES = 32 * 1024 * 1024
 
 private fun isPhotoFile(file: File): Boolean = file.extension.lowercase(Locale.ROOT) in PHOTO_EXTENSIONS
 

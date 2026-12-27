@@ -27,9 +27,6 @@ private val spaces = Regex("""\s+""")
 private val minutes = Regex("[’‘´′]")
 private val seconds = Regex("[“”″]")
 private val time = Regex("""(?<![\dOoIlSsZz])([0-9OoIlSsZz]{1,2})\s*[:']?\s*([0-9OoIlSsZz]{2})\s*[."]\s*([0-9OoIlSsZz]{3})(?![\dOoIlSsZz])""")
-private const val SECONDS_PER_MINUTE = 60
-private const val MS_PER_SECOND = 1000
-private const val MS_PER_MINUTE = 60 * MS_PER_SECOND
 
 private fun ocrDigits(raw: String) = raw.map {
     when (it) {
@@ -45,8 +42,7 @@ private fun timeMs(match: MatchResult): Int? {
     val minutes = ocrDigits(match.groupValues[1]).toIntOrNull() ?: return null
     val seconds = ocrDigits(match.groupValues[2]).toIntOrNull() ?: return null
     val millis = ocrDigits(match.groupValues[3]).toIntOrNull() ?: return null
-    if (minutes > 59 || seconds >= SECONDS_PER_MINUTE) return null
-    return minutes * MS_PER_MINUTE + seconds * MS_PER_SECOND + millis
+    return LapTime.parse("$minutes:${seconds.toString().padStart(2, '0')}.${millis.toString().padStart(3, '0')}")
 }
 private val goal = Regex("""ゴール|\b(?:goal|lap|total)\s*time\b""", RegexOption.IGNORE_CASE)
 private val timer = Regex("""タイム|\btime\b""", RegexOption.IGNORE_CASE)
@@ -116,10 +112,10 @@ private fun fields(lines: List<String>): ParsedFields {
             }.minByOrNull { it.second.range.first }
             val end = next?.second?.range?.first ?: line.length
             val rawValue = line.substring(cursor, end).trim()
-            val value = if (current == Field.Course) rawValue.replace(time, "").trim() else rawValue
+            val value = if (current == Field.Course || current == Field.Car) rawValue.replace(time, "").trim() else rawValue
             if (value.isEmpty()) {
                 if (next == null) pending = current
-            } else if (current == Field.Course || (!time.containsMatchIn(value) && !timer.containsMatchIn(value))) {
+            } else if (current == Field.Course || current == Field.Car || (!time.containsMatchIn(value) && !timer.containsMatchIn(value))) {
                 values[current] = value
             }
             if (next == null) break
@@ -138,7 +134,7 @@ private const val MARKER_GOAL = 0
 private const val MARKER_OTHER = 1
 private const val MARKER_SECTION = 2
 
-private val damagedTime = Regex("""\d[0-9OoIlSsZz]*\s*[:'.]\s*[0-9OoIlSsZz?]{1,4}""")
+private val damagedTime = Regex("""\d[0-9OoIlSsZz]*\s*[:'".]\s*[0-9OoIlSsZz?]{1,4}""")
 
 private fun markers(line: String): List<LabelMarker> = buildList {
     val exclusions = otherTime.findAll(line).toList()
@@ -162,7 +158,7 @@ private fun ocrIsExcludedLabel(text: String): Boolean {
 
 internal data class OcrTokenInfo(val label: String, val excluded: Boolean)
 
-private class TokenMark(val ms: Int, val label: String, val excluded: Boolean, val marked: Boolean)
+private class TokenMark(val ms: Int, val label: String, val excluded: Boolean, val marked: Boolean, val start: Int)
 
 private fun tokenMarks(line: String): List<TokenMark> {
     val lineMarkers = markers(line)
@@ -182,7 +178,7 @@ private fun tokenMarks(line: String): List<TokenMark> {
         val signed = sign != null && sign in "+-±−"
         val excluded = signed || (marker != null && marker.kind == MARKER_OTHER && markerUse[markerIndex] == 1)
         val label = if (marker == null || marker.kind == MARKER_OTHER) "" else marker.text
-        result += TokenMark(ms, label, excluded, marked = marker != null)
+        result += TokenMark(ms, label, excluded, marked = marker != null, start = match.range.first)
     }
     return result
 }
@@ -232,13 +228,14 @@ private fun times(lines: List<String>): List<Reading> = buildList {
                     else -> ""
                 }
                 if (ocrIsExcludedLabel(inherited)) continue
-                if (timer.containsMatchIn(line) && !section.containsMatchIn(line) && !otherTime.containsMatchIn(line) &&
-                    !goal.containsMatchIn(line)
-                ) {
-                    line
+                val timerMatch = if (!section.containsMatchIn(line) && !otherTime.containsMatchIn(line) && !goal.containsMatchIn(line)) {
+                    timer.findAll(line).lastOrNull { match ->
+                        match.range.first < mark.start && damagedTime.find(line.substring(match.range.last + 1, mark.start)) == null
+                    }
                 } else {
-                    inherited
+                    null
                 }
+                if (timerMatch != null) line else inherited
             }
             add(Reading(mark.ms, tokenLabel))
         }

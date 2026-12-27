@@ -25,8 +25,6 @@ private val TESSDATA_FILES = listOf("jpn.traineddata", "eng.traineddata")
 actual val platformOcr: TextRecognizer? = ::recognizeText
 
 private const val CACHE_DIR_PROPERTY = "idac.ocr.cache"
-private const val MAX_PHOTO_BYTES = 32 * 1024 * 1024
-private const val MAX_OCR_SIDE = 2048
 
 private fun tessdataDirectory(): File {
     System.getProperty(CACHE_DIR_PROPERTY)?.takeIf { it.isNotBlank() }?.let { return File(it, "idac-companion/tessdata") }

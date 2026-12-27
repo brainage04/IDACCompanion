@@ -17,6 +17,9 @@ interface TextStore {
 /** A saved file and the time (epoch milliseconds) it was written. */
 class StoredBlob(val bytes: ByteArray, val savedAtMs: Long)
 
+const val MAX_PHOTO_BYTES = 32 * 1024 * 1024
+const val MAX_OCR_SIDE = 2048
+
 /** A folder of cached files addressed by a relative key such as `timeTrial/ta_course-12.json`. */
 interface BlobStore {
     /** Null when nothing is stored under [key]. */
