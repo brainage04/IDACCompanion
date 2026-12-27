@@ -32,7 +32,7 @@ class GarageReloadTest {
     fun unchangedResumeKeepsReadyGapsOffline() = runDesktopComposeUiTest(800, 600) {
         File(folder, "garage.json").writeText(garageJson(192_480))
         val switch = SwitchFetcher(RecordedFetcher(sampleFiles()))
-        val resume = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val resume = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
         lateinit var app: AppController
         setContent {
             IdacApp(
@@ -51,7 +51,7 @@ class GarageReloadTest {
 
     @Test
     fun resumeReloadsANewerBestSavedByAnotherActivity() = runDesktopComposeUiTest(800, 600) {
-        val resume = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val resume = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
         lateinit var app: AppController
         setContent {
             IdacApp(AppEnvironment(folder.path, LaunchOptions(tab = Tab.Garage), fetcher = RecordedFetcher(sampleFiles()), resume = resume), onController = { app = it })

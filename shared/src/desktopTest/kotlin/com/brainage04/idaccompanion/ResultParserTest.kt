@@ -554,6 +554,19 @@ class ResultParserTest {
     val driverWithBadge = parseResult("DRIVER: TAKUMI B6")
     assertEquals("TAKUMI", driverWithBadge.driverName)
     assertEquals("B6", driverWithBadge.grade)
+    for (text in listOf(
+        "1'02\"123 2'03\"456\nGoal Time 3'21\"6Té",
+        "1'02\"123 2'03\"456 Goal Time 3'21\"6Té",
+    )) {
+        val croppedAfterSplits = parseResult(text)
+        assertNull(croppedAfterSplits.lapTimeMs, text)
+        assertEquals(listOf(62_123, 123_456), croppedAfterSplits.sectionSplitsMs, text)
+    }
+    val nextLineDriverCode = parseResult("DRIVER:\nEG6\nGRADE: E5\nGoal Time 2:26.052", catalog)
+    assertEquals("EG6", nextLineDriverCode.driverName)
+    assertEquals("E5", nextLineDriverCode.grade)
+    assertEquals("", nextLineDriverCode.carText)
+    assertEquals(146_052, nextLineDriverCode.lapTimeMs)
         for ((text, expected) in listOf(
             "GAP\n+0:01.234 2:26.052" to 146_052,
             "GAP\n+0:01.234 2'26\"6Té" to null,

@@ -137,6 +137,22 @@ class GarageTest {
     }
 
     @Test
+    fun unchangedOfflineReloadKeepsReadyGapsWithoutRefreshing() = runTest {
+        val fetcher = SwitchFetcher(RecordedFetcher(sampleFiles()))
+        val controller = GarageController(this, FileGarageRepository(MemoryStore()), SegaApi(fetcher))
+        controller.start()
+        advanceUntilIdle()
+        assertNull(controller.addBest(12, null, "3:06.000", ""))
+        advanceUntilIdle()
+        val bestId = controller.garage.bests.single().id
+        assertIs<GapState.Ready>(controller.gaps[bestId])
+        fetcher.online = false
+        controller.reload()
+        advanceUntilIdle()
+        assertIs<GapState.Ready>(controller.gaps[bestId])
+    }
+
+    @Test
     fun `saving a time computes its gap against the live board`() = runTest {
         val controller = GarageController(this, FileGarageRepository(MemoryStore()), SegaApi(RecordedFetcher(sampleFiles())))
         controller.start()

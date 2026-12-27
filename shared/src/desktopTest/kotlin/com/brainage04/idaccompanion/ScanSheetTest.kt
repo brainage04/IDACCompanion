@@ -23,6 +23,7 @@ import com.brainage04.idaccompanion.platform.BlobStore
 import com.brainage04.idaccompanion.platform.PhotoException
 import com.brainage04.idaccompanion.platform.PhotoPicker
 import com.brainage04.idaccompanion.platform.StoredBlob
+import com.brainage04.idaccompanion.platform.fileBlobStore
 import com.brainage04.idaccompanion.ui.AppEnvironment
 import com.brainage04.idaccompanion.ui.IdacApp
 import com.brainage04.idaccompanion.ui.ScannedTime
@@ -303,6 +304,26 @@ class ScanSheetTest {
             waitUntil("the failure closes", LOAD_LIMIT_MS) {
                 onAllNodes(hasText("could not be saved", substring = true)).fetchSemanticsNodes().isEmpty()
             }
+            assertTrue(app.garage.garage.bests.isEmpty())
+        }
+    }
+
+    @Test
+    fun failedPendingPublicationLeavesNoTemporaryFile() {
+        val picker = FakePhotoPicker()
+        val storeDir = File(folder, "blocked-scan")
+        assertTrue(File(storeDir, "pending-photo").mkdirs())
+        File(storeDir, "pending-photo/keep").writeText("block")
+        val store = fileBlobStore(storeDir.path)
+        window(picker, { it.decodeToString().lines() }, store) { app ->
+            picker.enqueue(resultLines)
+            onNodeWithTag("idac.garage.scan-photo").performClick()
+            waitUntil("the save failure is shown", LOAD_LIMIT_MS) {
+                onAllNodes(hasText("could not be saved", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag("idac.scan.save").performClick()
+            waitForIdle()
+            assertTrue(!File(storeDir, "pending-photo.tmp").exists())
             assertTrue(app.garage.garage.bests.isEmpty())
         }
     }

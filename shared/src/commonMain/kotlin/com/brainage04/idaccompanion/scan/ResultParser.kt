@@ -90,18 +90,24 @@ private enum class Field(val pattern: String) {
     val inlineMarker = Regex("""\s+(?:$pattern)\s*[:|：]\s*""", RegexOption.IGNORE_CASE)
 }
 
-private fun fields(lines: List<String>): Map<Field, String> = buildMap {
+private class ParsedFields(val values: Map<Field, String>, val consumedLines: Set<Int>)
+
+private fun fields(lines: List<String>): ParsedFields {
+    val values = mutableMapOf<Field, String>()
+    val consumed = mutableSetOf<Int>()
     var pending: Field? = null
-    for (line in lines) {
+    for ((index, line) in lines.withIndex()) {
         val inherited = pending
         pending = null
         val first = Field.entries.firstOrNull { it.label.containsMatchIn(line) }
         if (first == null) {
             val field = inherited ?: continue
+            consumed += index
             val value = line.trim()
-            if (value.isNotEmpty() && !time.containsMatchIn(value) && !timer.containsMatchIn(value)) put(field, value)
+            if (value.isNotEmpty() && !time.containsMatchIn(value) && !timer.containsMatchIn(value)) values[field] = value
             continue
         }
+        consumed += index
         var current: Field = first
         var cursor = first.label.find(line)?.range?.last?.plus(1) ?: 0
         while (true) {
@@ -114,13 +120,14 @@ private fun fields(lines: List<String>): Map<Field, String> = buildMap {
             if (value.isEmpty()) {
                 if (next == null) pending = current
             } else if (current == Field.Course || (!time.containsMatchIn(value) && !timer.containsMatchIn(value))) {
-                put(current, value)
+                values[current] = value
             }
             if (next == null) break
             current = next.first
             cursor = next.second.range.last + 1
         }
     }
+    return ParsedFields(values, consumed)
 }
 
 private class Reading(val ms: Int, val label: String)
@@ -249,17 +256,23 @@ private fun driverBadge(lines: List<String>, catalog: Catalog? = null): Pair<Str
 fun parseResult(text: String, catalog: Catalog? = null): ScanDraft {
     val raw = text.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
     val lines = raw.map { nfkc(it.replace(seconds, "\"").replace(minutes, "'")).replace(spaces, " ").trim() }
-    val values = fields(lines)
+    val parsedFields = fields(lines)
+    val values = parsedFields.values
+    val remainingLines = lines.filterIndexed { index, _ -> index !in parsedFields.consumedLines }
     val readings = times(lines)
     val laps = readings.filterNot { section.containsMatchIn(it.label) }
+    val finishHeading = lines.any { line ->
+        markers(line).any { it.kind == MARKER_GOAL } ||
+            (timer.containsMatchIn(line) && !section.containsMatchIn(line) && !otherTime.containsMatchIn(line))
+    }
     val lap = laps.firstOrNull { goal.containsMatchIn(it.label) }
         ?: laps.firstOrNull { timer.containsMatchIn(it.label) }
-        ?: laps.maxByOrNull { it.ms }
-    val course = values[Field.Course] ?: lines.firstOrNull {
+        ?: if (finishHeading) null else laps.maxByOrNull { it.ms }
+    val course = values[Field.Course] ?: remainingLines.firstOrNull {
         routeWord.containsMatchIn(it) && routeSeparator.containsMatchIn(it) && !Field.Route.label.containsMatchIn(it)
     }?.replace(time, "")?.trim().orEmpty()
-    val car = values[Field.Car] ?: carFromLines(lines, catalog)
-    val (badgeName, badgeGrade) = driverBadge(lines, catalog)
+    val car = values[Field.Car] ?: carFromLines(remainingLines, catalog)
+    val (badgeName, badgeGrade) = driverBadge(remainingLines, catalog)
     val driver = values[Field.Driver].orEmpty()
     val (driverName, driverGrade) = driverField(driver, catalog)
     val grade = gradeIn(values[Field.Grade].orEmpty(), catalog) ?: driverGrade
