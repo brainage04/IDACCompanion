@@ -21,7 +21,7 @@ class ResultParserTest {
         constJson.car.first { it.name.trim().replace(Regex("\\s+"), " ") == name }.id
 
     @Test
-    fun `official win result screen text parses its fields`() {
+    fun officialWinResultScreenParsesItsFields() {
         val lines = listOf(
             "セガ2 E4",
             "YOU WIN!",
@@ -406,6 +406,17 @@ class ResultParserTest {
         val bestThenGoalDraft = parse(*bestThenGoal.toTypedArray())
         assertEquals(146_052, bestThenGoalDraft.lapTimeMs)
         assertEquals(emptyList<Int>(), bestThenGoalDraft.sectionSplitsMs)
+
+        val finishThenBest = reconcileOcrLines(
+            listOf(
+                OcrLine("2:26.052", 0, 0, 100, 20),
+                OcrLine("BEST TIME 2:15.001", 0, 30, 220, 50),
+            ),
+            listOf(OcrLine("2:26.052 BEST TIME 2:15.001", 0, 0, 220, 50)),
+        )
+        val finishThenBestDraft = parse(*finishThenBest.toTypedArray())
+        assertEquals(146_052, finishThenBestDraft.lapTimeMs)
+        assertEquals(emptyList<Int>(), finishThenBestDraft.sectionSplitsMs)
     }
 
     @Test

@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class AndroidPhotoPickerTest {
     @Test
-    fun `photo streams over the limit and empty photos are refused`() {
+    fun photoStreamsOverLimitAndEmptyAreRefused() {
         assertThrows(PhotoException::class.java) { readLimitedPhoto(ByteArrayInputStream(ByteArray(9)), 8) }
         assertEquals(8, readLimitedPhoto(ByteArrayInputStream(ByteArray(8)), 8).size)
         assertThrows(PhotoException::class.java) { runBlocking { readPhotoBytes(8) { ByteArrayInputStream(ByteArray(0)) } } }

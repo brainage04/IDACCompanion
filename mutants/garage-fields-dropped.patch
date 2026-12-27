@@ -1,0 +1,13 @@
+diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/garage/Garage.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/garage/Garage.kt
+index 84c0ad5..b04a017 100644
+--- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/garage/Garage.kt
++++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/garage/Garage.kt
+@@ -90,7 +90,7 @@ data class Garage(
+         if (existing != null && existing.timeMs <= timeMs) return BestResult(this, kept = true)
+         val entry = PersonalBest(
+             existing?.id ?: nextId, courseId, styleId, timeMs, recordedOn, note.trim(),
+-            sectionSplitsMs, grade.trim(), driverName.trim(),
++            emptyList(), "", "",
+         )
+         val updated = if (existing == null) bests + entry else bests.map { if (it.id == existing.id) entry else it }
+         return BestResult(copy(nextId = if (existing == null) nextId + 1 else nextId, bests = updated), kept = false)

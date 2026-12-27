@@ -1,0 +1,13 @@
+diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt
+index 87aa493..fdfb82f 100644
+--- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt
++++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/app/GarageController.kt
+@@ -65,7 +65,7 @@ class GarageController(
+ 
+     /** Re-reads the garage file, for when another activity instance saved a newer best. */
+     fun reload() {
+-        if (!loaded) return
++        if (!loaded || loaded) return
+         scope.launch {
+             try {
+                 garage = repository.load()

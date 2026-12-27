@@ -93,7 +93,7 @@ class ScanSheetTest {
     )
 
     @Test
-    fun `a scanned result is shown, validated and saved`() {
+    fun scannedResultIsShownValidatedAndSaved() {
         val picker = FakePhotoPicker()
         window(picker, { it.decodeToString().lines() }) { app ->
             onNodeWithTag("idac.garage.scan-photo").performClick()

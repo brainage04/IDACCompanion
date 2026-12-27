@@ -27,7 +27,7 @@ class GarageReloadTest {
         """{"format":1,"nextId":2,"profile":{"playerName":"Thomas","cardNote":"x"},"cars":[],"bests":[{"id":1,"courseId":12,"timeMs":$timeMs,"recordedOn":"2026-12-27"}],"unlockedStyles":[],"unlockedColors":[],"customUnlocks":[]}"""
 
     @Test
-    fun `resume reloads a newer best saved by another activity`() = runDesktopComposeUiTest(800, 600) {
+    fun resumeReloadsANewerBestSavedByAnotherActivity() = runDesktopComposeUiTest(800, 600) {
         val resume = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         lateinit var app: AppController
         setContent {

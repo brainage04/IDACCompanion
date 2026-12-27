@@ -90,7 +90,7 @@ class GarageTest {
     }
 
     @Test
-    fun `an old best loads and a faster scan keeps its fields across restarts`() = runTest {
+    fun oldBestLoadsAndFasterScanKeepsItsFields() = runTest {
         val store = MemoryStore("""{"format":1,"nextId":2,"bests":[{"id":1,"courseId":12,"timeMs":210000,"recordedOn":"2026-12-01"}]}""")
         val controller = GarageController(this, FileGarageRepository(store), SegaApi(RecordedFetcher(sampleFiles())))
         controller.start()
