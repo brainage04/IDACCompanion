@@ -551,7 +551,16 @@ internal fun AddTimeDialog(app: AppController, onDismiss: () -> Unit, scan: Scan
     val course = courses.find { it.id == courseId }
     var carId by rememberSaveable { mutableStateOf(scan?.carId) }
     val car = cars.find { it.id == carId }
-    var styleClass by rememberSaveable(carId) { mutableStateOf(car?.classCodes?.firstOrNull()) }
+    fun defaultClass(picked: CatalogEntry?, selected: CatalogEntry?): String? {
+        if (scan == null) return picked?.classCodes?.firstOrNull()
+        val routeClass = selected?.classCodes?.firstOrNull()
+        return routeClass?.takeIf { it in picked?.classCodes.orEmpty() } ?: picked?.classCodes?.firstOrNull()
+    }
+    var classTouched by rememberSaveable { mutableStateOf(false) }
+    var styleClass by rememberSaveable { mutableStateOf(defaultClass(car, course)) }
+    LaunchedEffect(courseId, carId) {
+        if (scan != null && !classTouched) styleClass = defaultClass(car, course)
+    }
     val time = rememberTextFieldState(scan?.time.orEmpty())
     val driver = rememberTextFieldState(scan?.driver.orEmpty())
     val grade = rememberTextFieldState(scan?.grade.orEmpty())
@@ -583,7 +592,7 @@ internal fun AddTimeDialog(app: AppController, onDismiss: () -> Unit, scan: Scan
             if (variants.size > 1) VariantSwitcher(app, course, CourseName.parse(course.titleJa), variants) { courseId = it.id }
         }
         PickerField("Car", car?.title ?: "Any car", onClick = { picking = "car" }, modifier = scanTag(scan, "car"))
-        car?.let { chosen -> ChipRow(chosen.classCodes, styleClass, { it }, { styleClass = it }) }
+        car?.let { chosen -> ChipRow(chosen.classCodes, styleClass, { it }, { styleClass = it; classTouched = true }) }
         TextInput(time, "Time (m:ss.mmm)", scanTag(scan, "time"), isError = error != null, supporting = error)
         if (scan == null) {
             TextInput(note, "Note (optional)")
@@ -604,7 +613,9 @@ internal fun AddTimeDialog(app: AppController, onDismiss: () -> Unit, scan: Scan
         "car" -> PickerDialog("Car", listOf(PickerItem(ANY_CAR, "Any car")) + cars.map { PickerItem(it.id, it.title, app.glossary.maker(it).render(language)) }, car?.id ?: ANY_CAR, onPick = { id ->
             val picked = cars.find { it.id == id }
             carId = picked?.id
-            styleClass = picked?.classCodes?.firstOrNull()
+            if (scan == null || !classTouched || styleClass !in picked?.classCodes.orEmpty()) {
+                styleClass = defaultClass(picked, course)
+            }
             picking = null
         }, onDismiss = { picking = null })
     }

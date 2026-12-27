@@ -144,6 +144,32 @@ class ScanSheetTest {
     }
 
     @Test
+    fun scannedUphillCoursePreselectsMatchingClass() {
+        val picker = FakePhotoPicker()
+        val lines = listOf(
+            "コース 秋名／上り",
+            "使用車種 SPRINTER TRUENO GT-APEX (AE86)",
+            "走り屋グレード E5",
+            "ゴールタイム 3'21\"558",
+        )
+        window(picker, { it.decodeToString().lines() }) { app ->
+            assertTrue(app.catalog.entries.first { it.kind == EntryKind.Course && it.id == 14 }.classCodes.contains("HC"))
+            picker.enqueue(lines)
+            onNodeWithTag("idac.garage.scan-photo").performClick()
+            waitUntil("the confirm sheet opens", LOAD_LIMIT_MS) {
+                onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty()
+            }
+            waitUntil("the uphill class is selected", LOAD_LIMIT_MS) {
+                onAllNodes(hasText("HC") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
+            waitUntil("the Garage is loaded", LOAD_LIMIT_MS) { app.garage.loaded }
+            onNodeWithTag("idac.scan.save").performClick()
+            waitUntil("the time is saved", LOAD_LIMIT_MS) { app.garage.garage.bests.size == 1 }
+            assertEquals(2 shl 16, app.garage.garage.bests.single().styleId)
+        }
+    }
+
+    @Test
     fun `a result without a course cannot be saved until a course is chosen`() {
         val picker = FakePhotoPicker()
         window(picker, { it.decodeToString().lines() }) { app ->
