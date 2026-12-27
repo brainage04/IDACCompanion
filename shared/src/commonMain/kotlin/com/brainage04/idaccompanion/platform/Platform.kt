@@ -24,6 +24,9 @@ interface BlobStore {
 
     /** Replaces the file atomically and stamps it with [savedAtMs]. */
     suspend fun write(key: String, bytes: ByteArray, savedAtMs: Long)
+
+    /** Removes the file under [key] when present. */
+    suspend fun delete(key: String)
 }
 
 expect fun platformFetcher(): Fetcher

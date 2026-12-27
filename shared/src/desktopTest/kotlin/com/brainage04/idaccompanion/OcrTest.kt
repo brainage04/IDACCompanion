@@ -10,10 +10,12 @@ import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 
 class OcrTest {
@@ -45,6 +47,26 @@ class OcrTest {
         val draft = parseResult(text)
         assertEquals(201_558, draft.lapTimeMs, text)
         assertEquals("E5", draft.grade, text)
+    }
+
+    @Test
+    fun corruptCachedModelIsReplacedOnNextScan() = runBlocking {
+        val cacheRoot = Files.createTempDirectory("idac-cache-test").toFile()
+        val previous = System.getProperty("idac.ocr.cache")
+        System.setProperty("idac.ocr.cache", cacheRoot.absolutePath)
+        try {
+            val first = parseResult(recognizeText(renderResultScreen()).joinToString("\n"))
+            assertEquals(201_558, first.lapTimeMs)
+            val model = cacheRoot.walkTopDown().first { it.name == "jpn.traineddata" }
+            val goodSize = model.length()
+            model.writeBytes(byteArrayOf(1, 2, 3, 4))
+            val second = parseResult(recognizeText(renderResultScreen()).joinToString("\n"))
+            assertEquals(201_558, second.lapTimeMs)
+            assertTrue(model.length() == goodSize)
+        } finally {
+            if (previous == null) System.clearProperty("idac.ocr.cache") else System.setProperty("idac.ocr.cache", previous)
+            cacheRoot.deleteRecursively()
+        }
     }
 
     @Test

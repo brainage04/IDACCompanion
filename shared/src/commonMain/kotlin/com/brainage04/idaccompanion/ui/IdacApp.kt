@@ -62,6 +62,7 @@ import com.brainage04.idaccompanion.app.Tab
 import com.brainage04.idaccompanion.catalog.Catalog
 import com.brainage04.idaccompanion.domain.Glossary
 import com.brainage04.idaccompanion.garage.FileGarageRepository
+import com.brainage04.idaccompanion.platform.BlobStore
 import com.brainage04.idaccompanion.platform.Fetcher
 import com.brainage04.idaccompanion.platform.PhotoPicker
 import com.brainage04.idaccompanion.platform.TextRecognizer
@@ -96,6 +97,7 @@ class AppEnvironment(
     val photoPicker: PhotoPicker? = null,
     val recognizeText: TextRecognizer? = null,
     val resume: Flow<Unit>? = null,
+    val scanStore: BlobStore? = null,
 )
 
 private class Assets(val catalog: Catalog, val glossary: Glossary)
@@ -160,7 +162,7 @@ private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -
     ) {
         Shell(app, environment.zoomEnabled)
         val recognizer = environment.recognizeText ?: platformOcr
-        val scanStore = remember(environment.dataDirectory) { fileBlobStore("${environment.dataDirectory}/scan") }
+        val scanStore = remember(environment.dataDirectory, environment.scanStore) { environment.scanStore ?: fileBlobStore("${environment.dataDirectory}/scan") }
         if (recognizer != null) app.photoPicker?.let { picker -> ScanSheet(app, picker, recognizer, scanStore) }
         if (showSettings) SettingsDialog(app.settings, environment.zoomEnabled, onDismiss = { showSettings = false })
     }

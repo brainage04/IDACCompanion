@@ -19,12 +19,15 @@ import com.brainage04.idaccompanion.app.AppController
 import com.brainage04.idaccompanion.app.LaunchOptions
 import com.brainage04.idaccompanion.app.Tab
 import com.brainage04.idaccompanion.catalog.EntryKind
+import com.brainage04.idaccompanion.platform.BlobStore
 import com.brainage04.idaccompanion.platform.PhotoException
 import com.brainage04.idaccompanion.platform.PhotoPicker
+import com.brainage04.idaccompanion.platform.StoredBlob
 import com.brainage04.idaccompanion.ui.AppEnvironment
 import com.brainage04.idaccompanion.ui.IdacApp
 import com.brainage04.idaccompanion.ui.ScannedTime
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -70,6 +73,7 @@ class ScanSheetTest {
     private fun window(
         picker: FakePhotoPicker,
         recognize: suspend (ByteArray) -> List<String>,
+        scanStore: BlobStore? = null,
         use: ComposeUiTest.(AppController) -> Unit,
     ) = runDesktopComposeUiTest(WINDOW_WIDTH, WINDOW_HEIGHT) {
         lateinit var app: AppController
@@ -81,6 +85,7 @@ class ScanSheetTest {
                     fetcher = RecordedFetcher(sampleFiles()),
                     photoPicker = picker,
                     recognizeText = recognize,
+                    scanStore = scanStore,
                 ),
                 onController = { app = it },
             )
@@ -236,6 +241,133 @@ class ScanSheetTest {
             waitUntil("the sheet closes", LOAD_LIMIT_MS) { onAllNodes(hasText("No time, course or car found", substring = true)).fetchSemanticsNodes().isEmpty() }
             assertTrue(app.garage.garage.bests.isEmpty())
         }
+    }
+
+    @Test
+    fun pendingPhotoIsDeletedAfterCancelFailureAndSave() {
+        val picker = FakePhotoPicker()
+        val store = MemoryBlobStore()
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        window(picker, { bytes ->
+            calls++
+            if (calls == 1) gate.await()
+            bytes.decodeToString().lines()
+        }, store) { app ->
+            picker.enqueue(resultLines)
+            onNodeWithTag("idac.garage.scan-photo").performClick()
+            waitUntil("scan pauses while reading", LOAD_LIMIT_MS) { calls == 1 }
+            waitUntil("pending is stored during reading", LOAD_LIMIT_MS) { store.files.isNotEmpty() }
+            onNodeWithTag("idac.scan.close").performClick()
+            waitUntil("pending is removed after cancel", LOAD_LIMIT_MS) { store.files.isEmpty() }
+            gate.complete(Unit)
+
+            picker.enqueue(listOf("unrelated text"))
+            onNodeWithTag("idac.garage.scan-photo").performClick()
+            waitUntil("the rejected scan is shown", LOAD_LIMIT_MS) {
+                onAllNodes(hasText("No time, course or car found", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+            waitUntil("pending is removed after rejection", LOAD_LIMIT_MS) { store.files.isEmpty() }
+            onNodeWithTag("idac.scan.save").performClick()
+            waitUntil("the rejected sheet closes", LOAD_LIMIT_MS) {
+                onAllNodes(hasText("No time, course or car found", substring = true)).fetchSemanticsNodes().isEmpty()
+            }
+
+            picker.enqueue(resultLines)
+            onNodeWithTag("idac.garage.scan-photo").performClick()
+            waitUntil("the confirm sheet opens again", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty() }
+            waitUntil("pending is removed after reading", LOAD_LIMIT_MS) { store.files.isEmpty() }
+            onNodeWithTag("idac.scan.save").performClick()
+            waitUntil("the time is saved", LOAD_LIMIT_MS) { app.garage.garage.bests.size == 1 }
+            waitUntil("pending stays removed after save", LOAD_LIMIT_MS) { store.files.isEmpty() }
+        }
+    }
+
+    @Test
+    fun pendingSaveFailureShowsARetryableError() {
+        val picker = FakePhotoPicker()
+        val store = object : BlobStore {
+            override suspend fun read(key: String): StoredBlob? = null
+            override suspend fun write(key: String, bytes: ByteArray, savedAtMs: Long) {
+                throw IOException("disk full")
+            }
+            override suspend fun delete(key: String) = Unit
+        }
+        window(picker, { it.decodeToString().lines() }, store) { app ->
+            picker.enqueue(resultLines)
+            onNodeWithTag("idac.garage.scan-photo").performClick()
+            waitUntil("the save failure is shown", LOAD_LIMIT_MS) {
+                onAllNodes(hasText("could not be saved", substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag("idac.scan.save").performClick()
+            waitUntil("the failure closes", LOAD_LIMIT_MS) {
+                onAllNodes(hasText("could not be saved", substring = true)).fetchSemanticsNodes().isEmpty()
+            }
+            assertTrue(app.garage.garage.bests.isEmpty())
+        }
+    }
+
+    @Test
+    fun restoredPendingReadFailureShowsAnError() = runDesktopComposeUiTest(WINDOW_WIDTH, WINDOW_HEIGHT) {
+        val picker = FakePhotoPicker()
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        var failRead = false
+        val store = object : BlobStore {
+            private var saved: StoredBlob? = null
+            override suspend fun read(key: String): StoredBlob? {
+                if (failRead) throw IOException("disk failed")
+                return saved
+            }
+            override suspend fun write(key: String, bytes: ByteArray, savedAtMs: Long) {
+                saved = StoredBlob(bytes, savedAtMs)
+            }
+            override suspend fun delete(key: String) {
+                saved = null
+            }
+        }
+        lateinit var app: AppController
+        val shown = mutableStateOf(true)
+        setContent {
+            val holder = rememberSaveableStateHolder()
+            if (shown.value) {
+                holder.SaveableStateProvider("app") {
+                    IdacApp(
+                        AppEnvironment(
+                            folder.path,
+                            LaunchOptions(tab = Tab.Garage),
+                            fetcher = RecordedFetcher(sampleFiles()),
+                            photoPicker = picker,
+                            recognizeText = { bytes ->
+                                calls++
+                                gate.await()
+                                bytes.decodeToString().lines()
+                            },
+                            scanStore = store,
+                        ),
+                        onController = { app = it },
+                    )
+                }
+            }
+        }
+        waitUntil("the Garage scan action is shown", LOAD_LIMIT_MS) {
+            onAllNodes(hasTestTag("idac.garage.scan-photo")).fetchSemanticsNodes().isNotEmpty()
+        }
+        picker.enqueue(resultLines)
+        onNodeWithTag("idac.garage.scan-photo").performClick()
+        waitUntil("scan started", LOAD_LIMIT_MS) { calls == 1 }
+        waitUntil("reading dialog is visible", LOAD_LIMIT_MS) {
+            onAllNodes(hasText("READING PHOTO")).fetchSemanticsNodes().isNotEmpty()
+        }
+        failRead = true
+        shown.value = false
+        waitForIdle()
+        shown.value = true
+        waitForIdle()
+        waitUntil("the restored read failure is shown", LOAD_LIMIT_MS) {
+            onAllNodes(hasText("could not be opened", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(app.garage.garage.bests.isEmpty())
     }
 
     @Test

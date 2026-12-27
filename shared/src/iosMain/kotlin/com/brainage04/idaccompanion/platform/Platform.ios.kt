@@ -103,6 +103,13 @@ actual fun fileBlobStore(directory: String): BlobStore = object : BlobStore {
         val saved = NSDate.dateWithTimeIntervalSince1970(savedAtMs / MS_PER_S)
         check(NSFileManager.defaultManager.setAttributes(mapOf<Any?, Any?>(NSFileModificationDate to saved), path, null)) { "cannot date $path" }
     }
+
+    override suspend fun delete(key: String) = withContext(Dispatchers.Default) {
+        val path = pathOf(key)
+        if (NSFileManager.defaultManager.fileExistsAtPath(path)) {
+            check(NSFileManager.defaultManager.removeItemAtPath(path, null)) { "cannot delete $path" }
+        }
+    }
 }
 
 actual fun nowMs(): Long = (NSDate().timeIntervalSince1970 * MS_PER_S).toLong()

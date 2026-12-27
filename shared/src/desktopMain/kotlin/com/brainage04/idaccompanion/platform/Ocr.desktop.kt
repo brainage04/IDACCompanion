@@ -24,7 +24,10 @@ private const val TESSDATA_RESOURCE_DIR = "/tessdata"
 private val TESSDATA_FILES = listOf("jpn.traineddata", "eng.traineddata")
 actual val platformOcr: TextRecognizer? = ::recognizeText
 
+private const val CACHE_DIR_PROPERTY = "idac.ocr.cache"
+
 private fun tessdataDirectory(): File {
+    System.getProperty(CACHE_DIR_PROPERTY)?.takeIf { it.isNotBlank() }?.let { return File(it, "idac-companion/tessdata") }
     val cache = System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() }
         ?: "${System.getProperty("user.home")}/.cache"
     return File(cache, "idac-companion/tessdata")

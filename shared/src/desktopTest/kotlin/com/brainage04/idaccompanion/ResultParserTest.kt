@@ -542,6 +542,18 @@ class ResultParserTest {
         assertEquals("S13", parseResult("TIME\n2:26.052\nS13", catalog).carText)
         assertEquals("", parseResult("セガ2 EG6", catalog).grade)
         assertEquals("SS5", parseResult("走り屋グレード SS5", catalog).grade)
+    val damagedCombined = parseResult("BEST TIME 2:15.00? Goal Time 2:26.052")
+    assertEquals(146_052, damagedCombined.lapTimeMs)
+    assertTrue(damagedCombined.sectionSplitsMs.isEmpty())
+    val labelledCodeDriver = parseResult("DRIVER: EG6\nGRADE: E5", catalog)
+    assertEquals("EG6", labelledCodeDriver.driverName)
+    assertEquals("E5", labelledCodeDriver.grade)
+    val gradeNamedDriver = parseResult("DRIVER: B6")
+    assertEquals("B6", gradeNamedDriver.driverName)
+    assertEquals("", gradeNamedDriver.grade)
+    val driverWithBadge = parseResult("DRIVER: TAKUMI B6")
+    assertEquals("TAKUMI", driverWithBadge.driverName)
+    assertEquals("B6", driverWithBadge.grade)
         for ((text, expected) in listOf(
             "GAP\n+0:01.234 2:26.052" to 146_052,
             "GAP\n+0:01.234 2'26\"6Té" to null,

@@ -78,6 +78,11 @@ actual fun fileBlobStore(directory: String): BlobStore = object : BlobStore {
         Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         Unit
     }
+
+    override suspend fun delete(key: String) = withContext(Dispatchers.IO) {
+        fileOf(key).delete()
+        Unit
+    }
 }
 
 actual fun nowMs(): Long = System.currentTimeMillis()

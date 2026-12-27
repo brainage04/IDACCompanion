@@ -131,11 +131,14 @@ private const val MARKER_GOAL = 0
 private const val MARKER_OTHER = 1
 private const val MARKER_SECTION = 2
 
+private val damagedTime = Regex("""\d[0-9OoIlSsZz]*\s*[:'.]\s*[0-9OoIlSsZz?]{1,4}""")
+
 private fun markers(line: String): List<LabelMarker> = buildList {
     val exclusions = otherTime.findAll(line).toList()
     val tokenStarts = time.findAll(line).map { it.range.first }.toList()
     fun followsExclusion(start: Int): Boolean = exclusions.any { exclusion ->
-        exclusion.range.first < start && tokenStarts.none { it > exclusion.range.last && it < start }
+        exclusion.range.first < start && tokenStarts.none { it > exclusion.range.last && it < start } &&
+            damagedTime.find(line.substring(exclusion.range.last + 1, start)) == null
     }
     for (match in goal.findAll(line)) {
         if (!followsExclusion(match.range.first)) add(LabelMarker(match.range.first, MARKER_GOAL, match.value))
@@ -258,9 +261,10 @@ fun parseResult(text: String, catalog: Catalog? = null): ScanDraft {
     val car = values[Field.Car] ?: carFromLines(lines, catalog)
     val (badgeName, badgeGrade) = driverBadge(lines, catalog)
     val driver = values[Field.Driver].orEmpty()
-    val grade = gradeIn(values[Field.Grade].orEmpty(), catalog) ?: gradeIn(driver, catalog)
+    val (driverName, driverGrade) = driverField(driver, catalog)
+    val grade = gradeIn(values[Field.Grade].orEmpty(), catalog) ?: driverGrade
     return ScanDraft(
-        driverName = if (driver.isEmpty()) badgeName else driver.replace(gradeToken, "").trim(),
+        driverName = if (driver.isEmpty()) badgeName else driverName,
         grade = grade ?: badgeGrade,
         courseText = course,
         weather = parseWeather(values[Field.Weather] ?: lines.firstOrNull(weatherWord::matches) ?: course),
@@ -297,6 +301,13 @@ private fun carFromLines(lines: List<String>, catalog: Catalog?): String {
 
 private fun gradeIn(text: String, catalog: Catalog?): String? =
     gradeToken.findAll(text).map { it.value }.firstOrNull { catalog == null || !catalogCarHasCode(it, catalog) }?.uppercase()
+
+private fun driverField(text: String, catalog: Catalog?): Pair<String, String?> {
+    if (text.isEmpty()) return "" to null
+    val token = gradeToken.findAll(text).lastOrNull { catalog == null || !catalogCarHasCode(it.value, catalog) } ?: return text to null
+    val name = text.removeRange(token.range).trim()
+    return if (name.isEmpty()) text to null else name to token.value.uppercase()
+}
 
 private const val SCORE_VALID_TIME = 4
 private const val SCORE_LABEL = 2
