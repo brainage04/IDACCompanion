@@ -1,0 +1,169 @@
+package com.brainage04.idaccompanion.scan
+
+import com.brainage04.idaccompanion.catalog.Catalog
+import com.brainage04.idaccompanion.catalog.CatalogFilter
+import com.brainage04.idaccompanion.catalog.EntryKind
+import com.brainage04.idaccompanion.catalog.StrKey
+import com.brainage04.idaccompanion.catalog.normalizeSearch
+import com.brainage04.idaccompanion.catalog.search
+import com.brainage04.idaccompanion.domain.CourseName
+import com.brainage04.idaccompanion.domain.LapTime
+import com.brainage04.idaccompanion.domain.Weather
+import com.brainage04.idaccompanion.platform.nfkc
+
+data class ScanDraft(
+    val driverName: String = "",
+    val grade: String = "",
+    val courseText: String = "",
+    val weather: String = "",
+    val direction: String = "",
+    val carText: String = "",
+    val lapTimeMs: Int? = null,
+    val sectionSplitsMs: List<Int> = emptyList(),
+    val rawLines: List<String> = emptyList(),
+)
+
+private val spaces = Regex("""\s+""")
+private val minutes = Regex("[’‘´′]")
+private val seconds = Regex("[“”″]")
+private val time = Regex("""(?<!\d)\d{1,2}\s*[:']\s*\d{2}\s*[."]\s*\d{3}(?!\d)""")
+private val goal = Regex("""ゴール|\b(?:goal|lap|total)\s*time\b""", RegexOption.IGNORE_CASE)
+private val timer = Regex("""タイム|\btime\b""", RegexOption.IGNORE_CASE)
+private val section = Regex("""セクション|\b(?:sections?|splits?)\b""", RegexOption.IGNORE_CASE)
+private val otherTime = Regex("""自己ベスト|ベストタイム|\b(?:best|record|gap|ghost)\b""", RegexOption.IGNORE_CASE)
+private val gradeToken = Regex("""(?<![\p{L}\d])[A-Za-z]\d(?![\p{L}\d])""")
+private val carCode = Regex("""\(([a-zA-Z0-9-]*\d[a-zA-Z0-9-]*)\)""")
+private val standaloneCode = Regex("""[A-Z]{2,}\d+[A-Z0-9]*""")
+private val routeSeparator = Regex("""\s*(?:/|・|–|—)\s*|\s+-\s+""")
+private val weatherWord = Regex("""晴れ?|雪|雨|\b(?:clear|sunny|snowy?|rainy?)\b""", RegexOption.IGNORE_CASE)
+private val routeWord = Regex("""[左右](?:回|周|まわ)り|下り|上り|往路|復路|順走|逆走|\b(?:(?:left|right)(?: loop)?|downhill|uphill|outbound|return|forward|reverse)\b""", RegexOption.IGNORE_CASE)
+
+private fun parseWeather(text: String) = when (weatherWord.find(text)?.value?.lowercase()) {
+    "晴れ", "晴", "clear", "sunny" -> "晴れ"
+    "雪", "snow", "snowy" -> "雪"
+    "雨", "rain", "rainy" -> "雨"
+    else -> ""
+}
+
+private fun parseDirection(text: String): String = when (val word = routeWord.find(text)?.value?.lowercase()) {
+    "左回り", "左まわり", "left", "left loop" -> "左周り"
+    "右回り", "右まわり", "right", "right loop" -> "右周り"
+    "downhill" -> "下り"
+    "uphill" -> "上り"
+    "outbound" -> "往路"
+    "return" -> "復路"
+    "forward" -> "順走"
+    "reverse" -> "逆走"
+    else -> word.orEmpty()
+}
+
+private enum class Field(pattern: String) {
+    Course("走行コース|コース名?|course(?: name)?\\b|track\\b"),
+    Weather("天候|天気|weather\\b|condition\\b"),
+    Route("走行方向|方向|ルート|direction\\b|route\\b"),
+    Driver("ドライバー名?|走り屋名|プレイヤー名?|(?:driver|player)(?: name)?\\b|name\\b"),
+    Grade("走り屋グレード|グレード|grade\\b"),
+    Car("使用車種|車種|使用車両|マシン|クルマ|car(?: name)?\\b|vehicle\\b|model\\b");
+
+    val label = Regex("^(?:$pattern)[: |]*", RegexOption.IGNORE_CASE)
+}
+
+private fun fields(lines: List<String>): Map<Field, String> = buildMap {
+    var pending: Field? = null
+    for (line in lines) {
+        val label = Field.entries.firstOrNull { it.label.containsMatchIn(line) }
+        val field = label ?: pending ?: continue
+        val value = field.label.replaceFirst(line, "").trim()
+        pending = if (value.isEmpty()) field else null
+        if (value.isNotEmpty() && !time.containsMatchIn(value) && !timer.containsMatchIn(value)) put(field, value)
+    }
+}
+
+private class Reading(val ms: Int, val label: String)
+
+private fun times(lines: List<String>): List<Reading> = buildList {
+    for ((index, line) in lines.withIndex()) {
+        val previous = lines.getOrNull(index - 1).orEmpty()
+        val label = if (time.matches(line) && !time.containsMatchIn(previous)) previous else line
+        if (otherTime.containsMatchIn(label)) continue
+        for (match in time.findAll(line)) {
+            val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
+            if (sign != null && sign in "+-±−") continue
+            LapTime.parse(match.value)?.let { add(Reading(it, label)) }
+        }
+    }
+}
+
+private fun driverBadge(lines: List<String>): Pair<String, String> {
+    for ((index, line) in lines.withIndex()) {
+        if (Field.entries.any { it.label.containsMatchIn(line) } || time.containsMatchIn(line)) continue
+        val badge = gradeToken.find(line) ?: continue
+        val adjacent = line.removeRange(badge.range).trim()
+        if (adjacent.isNotEmpty() && badge.range.first != 0 && badge.range.last != line.lastIndex) continue
+        if (adjacent.isEmpty() && badge.value.first().isLowerCase()) continue
+        val candidate = adjacent.ifEmpty { lines.getOrNull(index - 1).orEmpty() }
+        val name = candidate.takeIf { it.any(Char::isLetter) && it.all { c -> c.isLetterOrDigit() || c == ' ' } &&
+            !timer.containsMatchIn(it) && !section.containsMatchIn(it) && !gradeToken.containsMatchIn(it) &&
+            Field.entries.none { field -> field.label.containsMatchIn(it) } }.orEmpty()
+        if (name.isEmpty() && adjacent.isNotEmpty()) continue
+        return name to badge.value.uppercase()
+    }
+    return "" to ""
+}
+
+fun parseResult(text: String): ScanDraft {
+    val raw = text.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+    val lines = raw.map { nfkc(it.replace(seconds, "\"").replace(minutes, "'")).replace(spaces, " ").trim() }
+    val values = fields(lines)
+    val readings = times(lines)
+    val laps = readings.filterNot { section.containsMatchIn(it.label) }
+    val lap = laps.firstOrNull { goal.containsMatchIn(it.label) }
+        ?: laps.firstOrNull { timer.containsMatchIn(it.label) }
+        ?: laps.maxByOrNull { it.ms }
+    val course = values[Field.Course] ?: lines.firstOrNull {
+        routeWord.containsMatchIn(it) && routeSeparator.containsMatchIn(it) && !Field.Route.label.containsMatchIn(it)
+    }?.replace(time, "")?.trim().orEmpty()
+    val car = values[Field.Car] ?: lines.firstOrNull { carCode.containsMatchIn(it) }
+        ?: lines.firstOrNull { standaloneCode.matches(it) }.orEmpty()
+    val (badgeName, badgeGrade) = driverBadge(lines)
+    val driver = values[Field.Driver].orEmpty()
+    val grade = gradeToken.find(values[Field.Grade].orEmpty()) ?: gradeToken.find(driver)
+    return ScanDraft(
+        driverName = if (driver.isEmpty()) badgeName else driver.replace(gradeToken, "").trim(),
+        grade = grade?.value?.uppercase() ?: badgeGrade,
+        courseText = course,
+        weather = parseWeather(values[Field.Weather] ?: lines.firstOrNull(weatherWord::matches) ?: course),
+        direction = parseDirection(values[Field.Route] ?: lines.firstOrNull(routeWord::matches) ?: course),
+        carText = car,
+        lapTimeMs = lap?.ms,
+        sectionSplitsMs = readings.filterNot { it === lap }.map { it.ms },
+        rawLines = raw,
+    )
+}
+
+fun ScanDraft.courseId(catalog: Catalog): Int? {
+    val course = nfkc(courseText)
+    val location = normalizeSearch(course.split(routeSeparator, limit = 2).first().substringBefore('('))
+    if (location.isEmpty()) return null
+    val route = parseDirection(direction.ifEmpty { course })
+    val condition = parseWeather(weather.ifEmpty { course })
+    return catalog.search(CatalogFilter(location, EntryKind.Course)).firstOrNull { entry ->
+        val name = CourseName.parse(entry.titleJa)
+        val matchesLocation = normalizeSearch(name.location) == location || normalizeSearch(entry.text(StrKey.LOCATION_EN)) == location
+        matchesLocation && (route.isEmpty() || name.direction == route) && when (condition) {
+            "晴れ" -> name.weather == Weather.Clear
+            "" -> !routeSeparator.containsMatchIn(course) || name.weather == Weather.Clear
+            else -> name.weather.jp == condition
+        }
+    }?.id
+}
+
+fun ScanDraft.carId(catalog: Catalog): Int? {
+    val name = normalizeSearch(carText)
+    if (name.isEmpty()) return null
+    val code = carCode.find(name)?.groupValues?.get(1) ?: name
+    val cars = catalog.search(CatalogFilter(code, EntryKind.Car))
+    val exact = cars.firstOrNull { normalizeSearch(it.title) == name }
+    if (exact != null) return exact.id
+    return cars.firstOrNull { normalizeSearch(it.title).contains("($code)") }?.id
+}

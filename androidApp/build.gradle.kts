@@ -76,6 +76,8 @@ tasks.named("preBuild") { dependsOn(checkTypedText) }
 
 dependencies {
     implementation(project(":shared"))
+    implementation("androidx.core:core-ktx:1.19.0")
+    implementation(libs.coroutines.core)
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.runtime)
     implementation(libs.compose.ui)

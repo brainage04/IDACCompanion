@@ -33,6 +33,7 @@ compose.desktop {
         mainClass = "com.brainage04.idaccompanion.MainKt"
         // Main.kt sets the X11 window class through reflection so the taskbar matches the .desktop file.
         jvmArgs += "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
+        jvmArgs += "--enable-native-access=ALL-UNNAMED"
         buildTypes.release {
             aot {
                 mode = when (aotMode) {

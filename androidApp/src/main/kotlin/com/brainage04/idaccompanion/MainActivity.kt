@@ -17,16 +17,33 @@ import com.brainage04.idaccompanion.ui.IdacApp
 import com.brainage04.idaccompanion.ui.isDarkTheme
 
 class MainActivity : ComponentActivity() {
+    private var photoPicker: AndroidPhotoPicker? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val options = intent.launchOptions()
         applySystemBars(options.darkTheme ?: isNightMode())
-        val environment = AppEnvironment(dataDirectory = filesDir.path, options = options)
+        val picker = AndroidPhotoPicker(this)
+        photoPicker = picker
+        if (savedInstanceState == null) picker.acceptIntent(intent)
+        val environment = AppEnvironment(dataDirectory = filesDir.path, options = options, photoPicker = picker)
         setContent {
             val dark = isDarkTheme(options.darkTheme)
             SideEffect { applySystemBars(dark) }
             IdacApp(environment, onFullyDrawn = ::reportFullyDrawn)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        photoPicker?.acceptIntent(intent)
+    }
+
+    override fun onDestroy() {
+        photoPicker?.close()
+        photoPicker = null
+        super.onDestroy()
     }
 
     private fun isNightMode() =

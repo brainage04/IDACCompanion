@@ -1,0 +1,362 @@
+package com.brainage04.idaccompanion
+
+import com.brainage04.idaccompanion.scan.ScanDraft
+import com.brainage04.idaccompanion.scan.carId
+import com.brainage04.idaccompanion.scan.courseId
+import com.brainage04.idaccompanion.scan.parseResult
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class ResultParserTest {
+    private fun parse(vararg lines: String): ScanDraft = parseResult(lines.joinToString("\n"))
+
+    private fun courseIdByName(name: String): Int =
+        constJson.course.first { it.name == name }.id
+
+    private fun carIdByName(name: String): Int =
+        constJson.car.first { it.name.trim().replace(Regex("\\s+"), " ") == name }.id
+
+    @Test
+    fun `official win result screen text parses its fields`() {
+        val lines = listOf(
+            "セガ2 E4",
+            "YOU WIN!",
+            "勝ち残り!",
+            "ゴールタイム 3'21\"558",
+            "残り時間 18m",
+            "走り屋グレード",
+            "E5",
+            "オンラインランク",
+            "勝利 +250",
+            "撃破ボーナス +250",
+            "獲得合計 +500",
+            "D-Console 672",
+            "FREE PLAY",
+        )
+        val draft = parseResult(lines.joinToString("\n"))
+        assertEquals("セガ2", draft.driverName)
+        assertEquals("E5", draft.grade)
+        assertEquals("", draft.courseText)
+        assertEquals("", draft.weather)
+        assertEquals("", draft.direction)
+        assertEquals("", draft.carText)
+        assertEquals(201_558, draft.lapTimeMs)
+        assertEquals(emptyList<Int>(), draft.sectionSplitsMs)
+        assertEquals(lines, draft.rawLines)
+    }
+
+    @Test
+    fun `lap time accepts quote colon and full-width noise`() {
+        val cases = listOf(
+            "ゴールタイム 3'21\"558" to 201_558,
+            "ゴールタイム 3′21″558" to 201_558,
+            "ゴールタイム 3’21”558" to 201_558,
+            "ゴールタイム 3:21.558" to 201_558,
+            "ゴールタイム ３＇２１＂５５８" to 201_558,
+            "ゴールタイム ３：２１．５５８" to 201_558,
+            "LAP TIME 2:05.456" to 125_456,
+            "TIME: 1:02.003" to 62_003,
+            "ゴール\n3'21\"558" to 201_558,
+            "3'21\"558" to 201_558,
+        )
+        for ((text, expected) in cases) {
+            assertEquals(expected, parseResult(text).lapTimeMs, text)
+        }
+    }
+
+    @Test
+    fun `cabinet photo OCR does not turn a truncated time or HUD fraction into a result`() {
+        for (text in listOf("Goal Time\n2'26\"052", "oal Time 2’26\"052", "Goal Time  2’26\"052")) {
+            val draft = parse("1/2.", text, "セクション1 : 46%", "m3", "Ps")
+            assertEquals(146_052, draft.lapTimeMs)
+            assertNull(draft.courseId(catalog))
+            assertEquals("", draft.grade)
+            assertEquals(emptyList(), draft.sectionSplitsMs)
+        }
+        val cropped = parse("GoaLTime 2’26\"6Té", "Ha B 2", "CREDIT(S) : O")
+        assertNull(cropped.lapTimeMs)
+        assertEquals("", cropped.grade)
+        assertEquals("", cropped.driverName)
+        assertEquals(201_558, parse("コールタイィイム 3'21\"558").lapTimeMs)
+        val best = parse("BEST TIME 2:15.001", "Goal Time 2:26.052")
+        assertEquals(146_052, best.lapTimeMs)
+        assertEquals(emptyList(), best.sectionSplitsMs)
+    }
+
+    @Test
+    fun `invalid or absent times leave the lap time empty`() {
+        val texts = listOf("", "   ", "no times here", "1'2", "ゴールタイム 3'60\"000", "ゴールタイム 99:99.999", "3'60\"000")
+        for (text in texts) {
+            assertNull(parseResult(text).lapTimeMs, text)
+        }
+    }
+
+    @Test
+    fun `section splits are all times other than the lap time in screen order`() {
+        val labeled = parse(
+            "セクションタイム",
+            "1'02\"123",
+            "2'03\"456",
+            "ゴールタイム 3'21\"558",
+        )
+        assertEquals(201_558, labeled.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), labeled.sectionSplitsMs)
+
+        val inline = parseResult("1'02\"123 2'03\"456 3'21\"558")
+        assertEquals(201_558, inline.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), inline.sectionSplitsMs)
+
+        val fullWidth = parse(
+            "セクション",
+            "１′０２″１２３",
+            "ゴールタイム ３′２１″５５８",
+        )
+        assertEquals(201_558, fullWidth.lapTimeMs)
+        assertEquals(listOf(62_123), fullWidth.sectionSplitsMs)
+
+        val noSplits = parseResult("ゴールタイム 3'21\"558")
+        assertEquals(emptyList<Int>(), noSplits.sectionSplitsMs)
+    }
+
+    @Test
+    fun `gaps and non-time numbers are not splits`() {
+        val draft = parse(
+            "ゴールタイム 3'21\"558",
+            "差 +1'02\"003",
+            "残り時間 18m",
+            "獲得合計 +500",
+        )
+        assertEquals(201_558, draft.lapTimeMs)
+        assertEquals(emptyList<Int>(), draft.sectionSplitsMs)
+    }
+
+    @Test
+    fun `driver and grade are read from labels or from the text beside a grade badge`() {
+        val sameLine = parse("セガ2 E4")
+        assertEquals("セガ2", sameLine.driverName)
+        assertEquals("E4", sameLine.grade)
+
+        val separateLines = parse("セガ2", "E4")
+        assertEquals("セガ2", separateLines.driverName)
+        assertEquals("E4", separateLines.grade)
+
+        val labeled = parse("ドライバー タカシ", "B6")
+        assertEquals("タカシ", labeled.driverName)
+        assertEquals("B6", labeled.grade)
+
+        val english = parse("DRIVER: TAKUMI", "GRADE: B6")
+        assertEquals("TAKUMI", english.driverName)
+        assertEquals("B6", english.grade)
+
+        val nextLine = parse("ドライバー", "タカシ", "B6")
+        assertEquals("タカシ", nextLine.driverName)
+        assertEquals("B6", nextLine.grade)
+
+        val fullWidth = parse("セガ2 Ｅ４")
+        assertEquals("セガ2", fullWidth.driverName)
+        assertEquals("E4", fullWidth.grade)
+
+        val lowercase = parse("セガ2 e4")
+        assertEquals("セガ2", lowercase.driverName)
+        assertEquals("E4", lowercase.grade)
+
+        val none = parse("3'21\"558")
+        assertEquals("", none.driverName)
+        assertEquals("", none.grade)
+    }
+
+    @Test
+    fun `a labelled grade wins over the badge beside the driver`() {
+        val inline = parse("セガ2 E4", "走り屋グレード E5")
+        assertEquals("セガ2", inline.driverName)
+        assertEquals("E5", inline.grade)
+
+        val nextLine = parse("セガ2 E4", "走り屋グレード", "E5")
+        assertEquals("セガ2", nextLine.driverName)
+        assertEquals("E5", nextLine.grade)
+
+        val badgeOnly = parse("セガ2 E4", "YOU WIN!", "ONLINE RANK", "B6")
+        assertEquals("セガ2", badgeOnly.driverName)
+        assertEquals("E4", badgeOnly.grade)
+    }
+
+    @Test
+    fun `course weather and direction parse from slashed names and labels`() {
+        val clearDownhill = parse("秋名／下り")
+        assertEquals("秋名/下り", clearDownhill.courseText)
+        assertEquals("", clearDownhill.weather)
+        assertEquals("下り", clearDownhill.direction)
+
+        val snowDownhill = parse("秋名（雪）／下り")
+        assertEquals("秋名(雪)/下り", snowDownhill.courseText)
+        assertEquals("雪", snowDownhill.weather)
+        assertEquals("下り", snowDownhill.direction)
+
+        val rainUphill = parse("秋名（雨）／上り")
+        assertEquals("雨", rainUphill.weather)
+        assertEquals("上り", rainUphill.direction)
+
+        val leftLoop = parse("秋名湖／左回り")
+        assertEquals("左周り", leftLoop.direction)
+        val rightLoop = parse("碓氷／右回り")
+        assertEquals("右周り", rightLoop.direction)
+
+        val withTime = parse("秋名／下り 3'21\"558")
+        assertEquals("秋名/下り", withTime.courseText)
+        assertEquals("下り", withTime.direction)
+        assertEquals(201_558, withTime.lapTimeMs)
+
+        val labelled = parse("コース 秋名", "天候 雪", "ルート 下り", "ゴールタイム 3'21\"558")
+        assertEquals("秋名", labelled.courseText)
+        assertEquals("雪", labelled.weather)
+        assertEquals("下り", labelled.direction)
+        assertEquals(201_558, labelled.lapTimeMs)
+
+        val english = parse(
+            "COURSE: Mt. Akina (Snow) – Downhill",
+            "WEATHER: Snow",
+            "ROUTE: Downhill",
+            "LAP TIME 3:21.558",
+        )
+        assertEquals("Mt. Akina (Snow) – Downhill", english.courseText)
+        assertEquals("雪", english.weather)
+        assertEquals("下り", english.direction)
+        assertEquals(201_558, english.lapTimeMs)
+
+        val standalone = parse("秋名／下り", "雪")
+        assertEquals("秋名/下り", standalone.courseText)
+        assertEquals("雪", standalone.weather)
+        assertEquals("下り", standalone.direction)
+
+        val clear = parse("天候 晴", "秋名／上り")
+        assertEquals("晴れ", clear.weather)
+        assertEquals("上り", clear.direction)
+
+        val missing = parse("3'21\"558")
+        assertEquals("", missing.courseText)
+        assertEquals("", missing.weather)
+        assertEquals("", missing.direction)
+    }
+
+    @Test
+    fun `car text is read from its label or from a parenthesised car code`() {
+        val labelled = parse("使用車種 SPRINTER TRUENO GT-APEX (AE86)")
+        assertEquals("SPRINTER TRUENO GT-APEX (AE86)", labelled.carText)
+
+        val english = parse("CAR SPRINTER TRUENO GT-APEX (AE86)")
+        assertEquals("SPRINTER TRUENO GT-APEX (AE86)", english.carText)
+
+        val code = parse("COROLLA LEVIN GT-APEX (AE86)")
+        assertEquals("COROLLA LEVIN GT-APEX (AE86)", code.carText)
+
+        val fullWidth = parse("SPRINTER TRUENO GT-APEX （ＡＥ８６）")
+        assertEquals("SPRINTER TRUENO GT-APEX (AE86)", fullWidth.carText)
+
+        val codeOnly = parse("AE86")
+        assertEquals("AE86", codeOnly.carText)
+
+        val noCode = parse("CAR SILEIGHTY")
+        assertEquals("SILEIGHTY", noCode.carText)
+
+        val courseParens = parse("秋名（雪）／下り")
+        assertEquals("", courseParens.carText)
+
+        val weatherParens = parse("COURSE: Mt. Akina (Snow) – Downhill")
+        assertEquals("", weatherParens.carText)
+    }
+
+    @Test
+    fun `course text maps to the catalog entry including weather and route variants`() {
+        val cases = listOf(
+            "秋名／下り" to "秋名／下り",
+            "秋名（雪）／下り" to "秋名（雪）／下り",
+            "秋名（雨）／上り" to "秋名（雨）／上り",
+            "秋名湖／左周り" to "秋名湖／左周り",
+            "碓氷（雪）／右周り" to "碓氷（雪）／右周り",
+            "赤城（雪）／下り" to "赤城（雪）／下り",
+        )
+        for ((input, catalogName) in cases) {
+            val draft = parseResult(input)
+            assertEquals(courseIdByName(catalogName), draft.courseId(catalog), input)
+        }
+
+        assertEquals(courseIdByName("秋名湖／左周り"), parse("秋名湖／左回り").courseId(catalog))
+        assertEquals(courseIdByName("碓氷／右周り"), parse("碓氷／右回り").courseId(catalog))
+        assertEquals(courseIdByName("秋名（雪）／下り"), parse("秋名／下り", "雪").courseId(catalog))
+        assertEquals(courseIdByName("秋名（雪）／下り"), parse("コース 秋名", "天候 雪", "ルート 下り").courseId(catalog))
+        assertEquals(
+            courseIdByName("秋名（雪）／下り"),
+            parse("COURSE: Mt. Akina (Snow) – Downhill", "WEATHER: Snow", "ROUTE: Downhill").courseId(catalog),
+        )
+        assertEquals(
+            courseIdByName("碓氷（雪）／右周り"),
+            parseResult("Usui (Snow) – Right loop").courseId(catalog),
+        )
+    }
+
+    @Test
+    fun `car text maps to the catalog entry by name or code`() {
+        val gtApex = carIdByName("SPRINTER TRUENO GT-APEX (AE86)")
+        assertEquals(gtApex, parse("使用車種 SPRINTER TRUENO GT-APEX (AE86)").carId(catalog))
+        assertEquals(gtApex, parse("CAR SPRINTER TRUENO GT-APEX (AE86)").carId(catalog))
+        assertEquals(gtApex, parse("SPRINTER TRUENO GT-APEX （ＡＥ８６）").carId(catalog))
+
+        val levin = carIdByName("COROLLA LEVIN GT-APEX (AE86)")
+        assertEquals(levin, parse("COROLLA LEVIN GT-APEX (AE86)").carId(catalog))
+
+        val twoDoor = carIdByName("SPRINTER TRUENO 2door GT-APEX (AE86)")
+        assertEquals(twoDoor, parse("SPRINTER TRUENO 2door GT-APEX (AE86)").carId(catalog))
+
+        val sileighty = carIdByName("SILEIGHTY")
+        assertEquals(sileighty, parse("CAR SILEIGHTY").carId(catalog))
+
+        assertEquals(gtApex, parse("AE86").carId(catalog))
+        assertNull(parse("秋名／下り").carId(catalog))
+        assertNull(parse("CAR NOT A REAL CAR (ZZZZ99)").carId(catalog))
+        assertNull(ScanDraft().carId(catalog))
+    }
+
+    @Test
+    fun `missing or unknown courses leave the catalog id empty`() {
+        assertNull(ScanDraft().courseId(catalog))
+        assertNull(parse("ゴールタイム 3'21\"558").courseId(catalog))
+        assertNull(parse("存在しないコース／下り").courseId(catalog))
+        assertNull(parse("COURSE: No Such Track – Downhill").courseId(catalog))
+    }
+
+    @Test
+    fun `raw lines are trimmed and blank lines are dropped`() {
+        val draft = parseResult("\n  秋名／下り  \n\n 3'21\"558 \n")
+        assertEquals(listOf("秋名／下り", "3'21\"558"), draft.rawLines)
+        assertEquals("秋名/下り", draft.courseText)
+        assertEquals(201_558, draft.lapTimeMs)
+    }
+
+    @Test
+    fun `garbage text never throws`() {
+        for (text in listOf("???", "::::", "😀", "((((")) {
+            assertEquals(ScanDraft(rawLines = listOf(text)), parseResult(text), text)
+        }
+        assertEquals(ScanDraft(), parseResult(""))
+        assertEquals(ScanDraft(), parseResult("   "))
+        assertNull(parseResult("1'99\"999").lapTimeMs)
+        assertNull(parseResult("1'99\"999 2:77.888").lapTimeMs)
+        assertNull(parseResult("99'99\"9999").lapTimeMs)
+        assertEquals("", parseResult("ゴールタイム").driverName)
+        val long = parseResult("秋名／下り".repeat(200))
+        assertEquals(1, long.rawLines.size)
+        val longGrade = parseResult("E".repeat(500) + "4")
+        assertEquals("", longGrade.grade)
+    }
+
+    @Test
+    fun `a draft with only a course and car still resolves both ids`() {
+        val draft = ScanDraft(courseText = "秋名（雪）／下り", carText = "SPRINTER TRUENO GT-APEX (AE86)")
+        assertNotNull(draft.courseId(catalog))
+        assertNotNull(draft.carId(catalog))
+        assertEquals(courseIdByName("秋名（雪）／下り"), draft.courseId(catalog))
+        assertEquals(carIdByName("SPRINTER TRUENO GT-APEX (AE86)"), draft.carId(catalog))
+    }
+}

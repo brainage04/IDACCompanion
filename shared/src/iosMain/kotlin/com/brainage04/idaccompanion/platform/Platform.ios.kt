@@ -32,6 +32,8 @@ import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.writeToFile
 import platform.posix.memcpy
 
+actual val platformOcr: TextRecognizer? = null
+
 private const val REQUEST_TIMEOUT_S = 30.0
 private const val MS_PER_S = 1000.0
 private const val USER_AGENT = "IDACCompanion/1.0 (personal companion app; reads the public ranking JSON)"

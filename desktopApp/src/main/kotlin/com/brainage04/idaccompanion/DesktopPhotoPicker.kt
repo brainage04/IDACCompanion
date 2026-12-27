@@ -1,0 +1,49 @@
+package com.brainage04.idaccompanion
+
+import com.brainage04.idaccompanion.platform.PhotoException
+import com.brainage04.idaccompanion.platform.PhotoPicker
+import java.awt.EventQueue
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+import java.io.FilenameFilter
+import java.io.IOException
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.withContext
+
+private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
+
+private fun isPhotoFile(file: File): Boolean = file.extension.lowercase(Locale.ROOT) in PHOTO_EXTENSIONS
+
+internal class DesktopPhotoPicker(private val owner: Frame) : PhotoPicker {
+    private val channel = Channel<suspend () -> ByteArray>(Channel.BUFFERED)
+
+    override val photos: Flow<suspend () -> ByteArray> = channel.receiveAsFlow()
+
+    override fun choose() {
+        EventQueue.invokeLater {
+            val dialog = FileDialog(owner, "Choose a photo", FileDialog.LOAD)
+            try {
+                dialog.filenameFilter = FilenameFilter { _, name -> isPhotoFile(File(name)) }
+                dialog.isVisible = true
+                val file = dialog.files.singleOrNull() ?: return@invokeLater
+                channel.trySend { readPhoto(file) }
+            } finally {
+                dialog.dispose()
+            }
+        }
+    }
+
+    private suspend fun readPhoto(file: File): ByteArray {
+        if (!isPhotoFile(file)) throw PhotoException("Choose a JPEG, PNG or WebP photo.")
+        return try {
+            withContext(Dispatchers.IO) { file.readBytes() }
+        } catch (e: IOException) {
+            throw PhotoException("That photo could not be opened.", e)
+        }
+    }
+}

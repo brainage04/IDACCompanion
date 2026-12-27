@@ -63,6 +63,8 @@ import com.brainage04.idaccompanion.catalog.Catalog
 import com.brainage04.idaccompanion.domain.Glossary
 import com.brainage04.idaccompanion.garage.FileGarageRepository
 import com.brainage04.idaccompanion.platform.Fetcher
+import com.brainage04.idaccompanion.platform.PhotoPicker
+import com.brainage04.idaccompanion.platform.platformOcr
 import com.brainage04.idaccompanion.platform.exposeTags
 import com.brainage04.idaccompanion.platform.fileBlobStore
 import com.brainage04.idaccompanion.platform.fileTextStore
@@ -89,6 +91,7 @@ class AppEnvironment(
     val options: LaunchOptions = LaunchOptions(),
     val zoomEnabled: Boolean = false,
     val fetcher: Fetcher? = null,
+    val photoPicker: PhotoPicker? = null,
 )
 
 private class Assets(val catalog: Catalog, val glossary: Glossary)
@@ -131,6 +134,7 @@ private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -
             images = ImageRepository(fetcher, cache),
             options = environment.options,
             saved = saved,
+            photoPicker = environment.photoPicker,
         )
     }
     val saver = Saver<AppController, String>(
@@ -150,6 +154,7 @@ private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -
         LocalChrome provides chrome,
     ) {
         Shell(app, environment.zoomEnabled)
+        app.photoPicker?.let { picker -> ScanSheet(app, picker, checkNotNull(platformOcr)) }
         if (showSettings) SettingsDialog(app.settings, environment.zoomEnabled, onDismiss = { showSettings = false })
     }
 }
