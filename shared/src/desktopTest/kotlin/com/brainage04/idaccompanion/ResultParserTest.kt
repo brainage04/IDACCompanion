@@ -534,8 +534,23 @@ class ResultParserTest {
         assertEquals(201_558, labelledCourseAndTime.lapTimeMs)
 
         for (car in catalog.entries.filter { it.kind == com.brainage04.idaccompanion.catalog.EntryKind.Car }) {
-            assertEquals(car.id, ScanDraft(carText = car.title).carId(catalog), car.title)
+            val parsedCar = parseResult(car.title, catalog)
+            assertEquals(car.id, parsedCar.carId(catalog), car.title)
         }
+        assertEquals("EG6", parseResult("TIME\n2:26.052\nEG6", catalog).carText)
+        assertNotNull(parseResult("TIME\n2:26.052\nEG6", catalog).carId(catalog))
+        assertEquals("S13", parseResult("TIME\n2:26.052\nS13", catalog).carText)
+        assertEquals("", parseResult("セガ2 EG6", catalog).grade)
+        assertEquals("SS5", parseResult("走り屋グレード SS5", catalog).grade)
+        for ((text, expected) in listOf(
+            "GAP\n+0:01.234 2:26.052" to 146_052,
+            "GAP\n+0:01.234 2'26\"6Té" to null,
+        )) {
+            val gapHeading = parseResult(text)
+            assertEquals(expected, gapHeading.lapTimeMs, text)
+            assertTrue(gapHeading.sectionSplitsMs.isEmpty(), text)
+        }
+        assertNull(parseResult("GAP\n+0:01.234", catalog).lapTimeMs)
         for (title in listOf("IMPREZA WRX STI (GDBF)", "IMPREZA WRX STi (GDBA)", "STI S207 NBR CHALLENGE PACKAGE (VAB)", "SILVIA K's (S13)")) {
             assertNotNull(parseResult(title).carId(catalog), title)
         }

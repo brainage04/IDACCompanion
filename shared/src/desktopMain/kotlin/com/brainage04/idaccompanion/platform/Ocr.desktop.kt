@@ -30,22 +30,20 @@ private fun tessdataDirectory(): File {
     return File(cache, "idac-companion/tessdata")
 }
 
+private fun sha256Bytes(bytes: ByteArray): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
 private object OcrResources {
-    private val bundleId by lazy {
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-        for (name in TESSDATA_FILES) {
+    private val bundleDigests by lazy {
+        TESSDATA_FILES.associateWith { name ->
             val resource = javaClass.getResourceAsStream("$TESSDATA_RESOURCE_DIR/$name")
                 ?: throw PhotoException("The scanner is missing its language files.")
-            resource.use { input ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
-            }
+            resource.use { sha256Bytes(it.readBytes()) }
         }
-        digest.digest().joinToString("") { "%02x".format(it) }.take(16)
+    }
+
+    private val bundleId by lazy {
+        sha256Bytes(TESSDATA_FILES.joinToString("") { bundleDigests.getValue(it) }.encodeToByteArray()).take(16)
     }
 
     private val directory: File get() = File(tessdataDirectory(), "idac-companion/tessdata/$bundleId")
@@ -55,7 +53,7 @@ private object OcrResources {
         Files.createDirectories(directory.toPath())
         for (name in TESSDATA_FILES) {
             val target = File(directory, name)
-            if (target.isFile && target.length() > 0L) continue
+            if (target.isFile && target.length() > 0L && sha256Bytes(target.readBytes()) == bundleDigests.getValue(name)) continue
             val temporary = File.createTempFile(name, ".part", directory)
             try {
                 val resource = javaClass.getResourceAsStream("$TESSDATA_RESOURCE_DIR/$name")

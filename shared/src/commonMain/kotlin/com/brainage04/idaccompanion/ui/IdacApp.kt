@@ -160,7 +160,8 @@ private fun Root(environment: AppEnvironment, assets: Assets, onFullyDrawn: () -
     ) {
         Shell(app, environment.zoomEnabled)
         val recognizer = environment.recognizeText ?: platformOcr
-        if (recognizer != null) app.photoPicker?.let { picker -> ScanSheet(app, picker, recognizer) }
+        val scanStore = remember(environment.dataDirectory) { fileBlobStore("${environment.dataDirectory}/scan") }
+        if (recognizer != null) app.photoPicker?.let { picker -> ScanSheet(app, picker, recognizer, scanStore) }
         if (showSettings) SettingsDialog(app.settings, environment.zoomEnabled, onDismiss = { showSettings = false })
     }
 }

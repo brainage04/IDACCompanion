@@ -30,6 +30,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -235,6 +236,53 @@ class ScanSheetTest {
             waitUntil("the sheet closes", LOAD_LIMIT_MS) { onAllNodes(hasText("No time, course or car found", substring = true)).fetchSemanticsNodes().isEmpty() }
             assertTrue(app.garage.garage.bests.isEmpty())
         }
+    }
+
+    @Test
+    fun `an in-progress scan resumes after recreating the composition`() = runDesktopComposeUiTest(WINDOW_WIDTH, WINDOW_HEIGHT) {
+        val picker = FakePhotoPicker()
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        lateinit var app: AppController
+        val shown = mutableStateOf(true)
+        setContent {
+            val holder = rememberSaveableStateHolder()
+            if (shown.value) {
+                holder.SaveableStateProvider("app") {
+                    IdacApp(
+                        AppEnvironment(
+                            folder.path,
+                            LaunchOptions(tab = Tab.Garage),
+                            fetcher = RecordedFetcher(sampleFiles()),
+                            photoPicker = picker,
+                            recognizeText = { bytes ->
+                                calls++
+                                gate.await()
+                                bytes.decodeToString().lines()
+                            },
+                        ),
+                        onController = { app = it },
+                    )
+                }
+            }
+        }
+        waitUntil("the Garage scan action is shown", LOAD_LIMIT_MS) {
+            onAllNodes(hasTestTag("idac.garage.scan-photo")).fetchSemanticsNodes().isNotEmpty()
+        }
+        picker.enqueue(resultLines)
+        onNodeWithTag("idac.garage.scan-photo").performClick()
+        waitUntil("the scan starts", LOAD_LIMIT_MS) { calls == 1 }
+        shown.value = false
+        waitForIdle()
+        shown.value = true
+        waitForIdle()
+        waitUntil("the scan resumes", LOAD_LIMIT_MS) { calls >= 2 }
+        gate.complete(Unit)
+        waitUntil("the confirm sheet opens after resume", LOAD_LIMIT_MS) {
+            onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag("idac.scan.time").assertTextContains("3:21.558")
+        assertTrue(app.garage.garage.bests.isEmpty())
     }
 
     @Test

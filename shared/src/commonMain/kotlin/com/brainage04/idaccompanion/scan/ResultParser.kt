@@ -196,7 +196,10 @@ private fun times(lines: List<String>): List<Reading> = buildList {
         val previousHeading = !time.containsMatchIn(previous) && ocrIsExcludedLabel(previous)
         var consumedPreviousHeading = false
         for (mark in tokenMarks(line)) {
-            if (mark.excluded) continue
+            if (mark.excluded) {
+                if (previousHeading && !consumedPreviousHeading) consumedPreviousHeading = true
+                continue
+            }
             val tokenLabel = if (mark.marked) {
                 mark.label
             } else {
@@ -223,10 +226,10 @@ private fun times(lines: List<String>): List<Reading> = buildList {
     }
 }
 
-private fun driverBadge(lines: List<String>): Pair<String, String> {
+private fun driverBadge(lines: List<String>, catalog: Catalog? = null): Pair<String, String> {
     for ((index, line) in lines.withIndex()) {
         if (Field.entries.any { it.label.containsMatchIn(line) } || time.containsMatchIn(line)) continue
-        val badge = gradeToken.find(line) ?: continue
+        val badge = gradeToken.findAll(line).firstOrNull { catalog == null || !catalogCarHasCode(it.value, catalog) } ?: continue
         val adjacent = line.removeRange(badge.range).trim()
         if (adjacent.isNotEmpty() && badge.range.first != 0 && badge.range.last != line.lastIndex) continue
         if (adjacent.isEmpty() && badge.value.first().isLowerCase()) continue
@@ -240,7 +243,7 @@ private fun driverBadge(lines: List<String>): Pair<String, String> {
     return "" to ""
 }
 
-fun parseResult(text: String): ScanDraft {
+fun parseResult(text: String, catalog: Catalog? = null): ScanDraft {
     val raw = text.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
     val lines = raw.map { nfkc(it.replace(seconds, "\"").replace(minutes, "'")).replace(spaces, " ").trim() }
     val values = fields(lines)
@@ -252,14 +255,13 @@ fun parseResult(text: String): ScanDraft {
     val course = values[Field.Course] ?: lines.firstOrNull {
         routeWord.containsMatchIn(it) && routeSeparator.containsMatchIn(it) && !Field.Route.label.containsMatchIn(it)
     }?.replace(time, "")?.trim().orEmpty()
-    val car = values[Field.Car] ?: lines.firstOrNull { carCode.containsMatchIn(it) }
-        ?: lines.firstOrNull { standaloneCode.matches(it) }.orEmpty()
-    val (badgeName, badgeGrade) = driverBadge(lines)
+    val car = values[Field.Car] ?: carFromLines(lines, catalog)
+    val (badgeName, badgeGrade) = driverBadge(lines, catalog)
     val driver = values[Field.Driver].orEmpty()
-    val grade = gradeToken.find(values[Field.Grade].orEmpty()) ?: gradeToken.find(driver)
+    val grade = gradeIn(values[Field.Grade].orEmpty(), catalog) ?: gradeIn(driver, catalog)
     return ScanDraft(
         driverName = if (driver.isEmpty()) badgeName else driver.replace(gradeToken, "").trim(),
-        grade = grade?.value?.uppercase() ?: badgeGrade,
+        grade = grade ?: badgeGrade,
         courseText = course,
         weather = parseWeather(values[Field.Weather] ?: lines.firstOrNull(weatherWord::matches) ?: course),
         direction = parseDirection(values[Field.Route] ?: lines.firstOrNull(routeWord::matches) ?: course),
@@ -269,6 +271,32 @@ fun parseResult(text: String): ScanDraft {
         rawLines = raw,
     )
 }
+
+private val standaloneCandidate = Regex("""[A-Z0-9-]{2,7}""")
+
+private fun catalogCarHasCode(code: String, catalog: Catalog): Boolean {
+    val normalized = normalizeSearch(code)
+    return catalog.entries.any { it.kind == EntryKind.Car && normalizeSearch(it.title).contains("($normalized)") }
+}
+
+private fun carFromLines(lines: List<String>, catalog: Catalog?): String {
+    if (catalog == null) {
+        return lines.firstOrNull { carCode.containsMatchIn(it) }
+            ?: lines.firstOrNull { standaloneCode.matches(it) }.orEmpty()
+    }
+    for (line in lines) {
+        val paren = carCode.find(line)?.groupValues?.get(1)
+        if (paren != null && catalogCarHasCode(paren, catalog)) return line
+        val trimmed = line.trim()
+        if (catalog.entries.any { it.kind == EntryKind.Car && normalizeSearch(it.title) == normalizeSearch(trimmed) }) return trimmed
+        if (!standaloneCandidate.matches(trimmed)) continue
+        if (catalogCarHasCode(trimmed, catalog)) return trimmed
+    }
+    return ""
+}
+
+private fun gradeIn(text: String, catalog: Catalog?): String? =
+    gradeToken.findAll(text).map { it.value }.firstOrNull { catalog == null || !catalogCarHasCode(it, catalog) }?.uppercase()
 
 private const val SCORE_VALID_TIME = 4
 private const val SCORE_LABEL = 2

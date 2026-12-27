@@ -15,12 +15,14 @@ import com.brainage04.idaccompanion.app.AppController
 import com.brainage04.idaccompanion.app.GarageSection
 import com.brainage04.idaccompanion.app.Tab
 import com.brainage04.idaccompanion.domain.LapTime
+import com.brainage04.idaccompanion.platform.BlobStore
 import com.brainage04.idaccompanion.platform.PhotoException
 import com.brainage04.idaccompanion.platform.PhotoPicker
 import com.brainage04.idaccompanion.platform.TextRecognizer
 import com.brainage04.idaccompanion.scan.carId
 import com.brainage04.idaccompanion.scan.courseId
 import com.brainage04.idaccompanion.scan.parseResult
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -41,17 +43,37 @@ internal data class ScannedTime(
     val splits: String,
 ) : ScanState
 
-private val scanSaver = Saver<ScanState, String>(
-    save = { if (it is ScannedTime) Json.encodeToString(ScannedTime.serializer(), it) else null },
-    restore = { Json.decodeFromString(ScannedTime.serializer(), it) },
+private const val PENDING_SCAN_KEY = "pending-photo"
+private const val READING_STATE = "reading"
+private const val FAILED_PREFIX = "failed:"
+
+private fun scanSaver(pendingStore: BlobStore) = Saver<ScanState, String>(
+    save = {
+        when (it) {
+            is ScannedTime -> Json.encodeToString(ScannedTime.serializer(), it)
+            is Reading -> READING_STATE
+            is Failed -> FAILED_PREFIX + it.message
+            Closed -> null
+        }
+    },
+    restore = { text ->
+        when {
+            text == READING_STATE -> Reading {
+                pendingStore.read(PENDING_SCAN_KEY)?.bytes ?: throw PhotoException("That photo could not be opened.")
+            }
+            text.startsWith(FAILED_PREFIX) -> Failed(text.removePrefix(FAILED_PREFIX))
+            else -> Json.decodeFromString(ScannedTime.serializer(), text)
+        }
+    },
 )
 
 @Composable
 internal fun scanTag(scan: ScannedTime?, role: String) = if (scan == null) Modifier else Modifier.uiTag(role)
 
 @Composable
-internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: TextRecognizer) {
-    var state by rememberSaveable(stateSaver = scanSaver) { mutableStateOf<ScanState>(Closed) }
+internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: TextRecognizer, pendingStore: BlobStore) {
+    val saver = remember(pendingStore) { scanSaver(pendingStore) }
+    var state by rememberSaveable(pendingStore, stateSaver = saver) { mutableStateOf<ScanState>(Closed) }
     val dismiss = { state = Closed }
     LaunchedEffect(picker) {
         picker.photos.collect { read ->
@@ -67,7 +89,9 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
                 LaunchedEffect(current) {
                     val result = try {
                         withContext(Dispatchers.Default) {
-                            val draft = parseResult(recognizeText(current.read()).joinToString("\n"))
+                            val bytes = current.read()
+                            pendingStore.write(PENDING_SCAN_KEY, bytes, 0L)
+                            val draft = parseResult(recognizeText(bytes).joinToString("\n"), app.catalog)
                             val courseId = draft.courseId(app.catalog)
                             val carId = draft.carId(app.catalog)
                             if (draft.lapTimeMs == null && courseId == null && carId == null) {
