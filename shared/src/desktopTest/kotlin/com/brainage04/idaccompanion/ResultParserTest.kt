@@ -118,6 +118,23 @@ class ResultParserTest {
 
         val noSplits = parseResult("ゴールタイム 3'21\"558")
         assertEquals(emptyList<Int>(), noSplits.sectionSplitsMs)
+
+        val missingGoal = parse(
+            "セクションタイム",
+            "1'02\"123",
+            "2'03\"456",
+        )
+        assertNull(missingGoal.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), missingGoal.sectionSplitsMs)
+
+        val croppedGoal = parse(
+            "セクションタイム",
+            "1'02\"123",
+            "2'03\"456",
+            "ゴールタイム 3'21\"6Té",
+        )
+        assertNull(croppedGoal.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), croppedGoal.sectionSplitsMs)
     }
 
     @Test
@@ -312,7 +329,7 @@ class ResultParserTest {
         val sileighty = carIdByName("SILEIGHTY")
         assertEquals(sileighty, parse("CAR SILEIGHTY").carId(catalog))
 
-        assertEquals(gtApex, parse("AE86").carId(catalog))
+        assertNull(parse("AE86").carId(catalog))
         assertNull(parse("秋名／下り").carId(catalog))
         assertNull(parse("CAR NOT A REAL CAR (ZZZZ99)").carId(catalog))
         assertNull(ScanDraft().carId(catalog))

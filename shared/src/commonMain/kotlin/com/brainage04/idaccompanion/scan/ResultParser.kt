@@ -82,9 +82,18 @@ private fun fields(lines: List<String>): Map<Field, String> = buildMap {
 private class Reading(val ms: Int, val label: String)
 
 private fun times(lines: List<String>): List<Reading> = buildList {
+    var sectionHeading: String? = null
     for ((index, line) in lines.withIndex()) {
         val previous = lines.getOrNull(index - 1).orEmpty()
-        val label = if (time.matches(line) && !time.containsMatchIn(previous)) previous else line
+        val hasTime = time.containsMatchIn(line)
+        if (!hasTime) sectionHeading = if (section.containsMatchIn(line)) line else null
+        val label = when {
+            !hasTime -> line
+            sectionHeading != null && time.matches(line) && !goal.containsMatchIn(line) && !timer.containsMatchIn(line) -> sectionHeading
+            time.matches(line) && !time.containsMatchIn(previous) -> previous
+            else -> line
+        }
+        if (hasTime && (goal.containsMatchIn(line) || timer.containsMatchIn(line))) sectionHeading = null
         if (otherTime.containsMatchIn(label)) continue
         for (match in time.findAll(line)) {
             val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
@@ -165,5 +174,5 @@ fun ScanDraft.carId(catalog: Catalog): Int? {
     val cars = catalog.search(CatalogFilter(code, EntryKind.Car))
     val exact = cars.firstOrNull { normalizeSearch(it.title) == name }
     if (exact != null) return exact.id
-    return cars.firstOrNull { normalizeSearch(it.title).contains("($code)") }?.id
+    return cars.filter { normalizeSearch(it.title).contains("($code)") }.singleOrNull()?.id
 }
