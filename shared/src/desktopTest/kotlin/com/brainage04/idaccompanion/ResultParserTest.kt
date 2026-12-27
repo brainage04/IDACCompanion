@@ -283,6 +283,30 @@ class ResultParserTest {
         assertEquals(listOf("秋名／下り"), completeCourse)
         val courseDraft = parse(*completeCourse.toTypedArray(), "ゴールタイム 3'21\"558")
         assertEquals(courseIdByName("秋名／下り"), courseDraft.courseId(catalog))
+
+        val mixedCourse = reconcileOcrLines(
+            listOf(OcrLine("秋名／下り 3'21\"558", 0, 0, 200, 20)),
+            listOf(
+                OcrLine("秋名", 0, 0, 90, 20),
+                OcrLine("／下り 3'21\"558", 100, 0, 200, 20),
+            ),
+        )
+        assertEquals(listOf("秋名／下り 3'21\"558"), mixedCourse)
+        val mixedDraft = parse(*mixedCourse.toTypedArray())
+        assertEquals(courseIdByName("秋名／下り"), mixedDraft.courseId(catalog))
+        assertEquals(201_558, mixedDraft.lapTimeMs)
+
+        val labelledFields = reconcileOcrLines(
+            listOf(
+                OcrLine("DRIVER: TAKUMI", 0, 0, 140, 20),
+                OcrLine("GRADE: B6", 150, 0, 260, 20),
+            ),
+            listOf(OcrLine("DRIVER: TAKUMI GRADE: B6", 0, 0, 260, 20)),
+        )
+        assertEquals(listOf("DRIVER: TAKUMI", "GRADE: B6"), labelledFields)
+        val fieldDraft = parse(*labelledFields.toTypedArray())
+        assertEquals("TAKUMI", fieldDraft.driverName)
+        assertEquals("B6", fieldDraft.grade)
     }
 
     @Test
