@@ -86,14 +86,19 @@ private fun times(lines: List<String>): List<Reading> = buildList {
     for ((index, line) in lines.withIndex()) {
         val previous = lines.getOrNull(index - 1).orEmpty()
         val hasTime = time.containsMatchIn(line)
-        if (!hasTime) sectionHeading = if (section.containsMatchIn(line)) line else null
+        val finish = goal.containsMatchIn(line) || timer.containsMatchIn(line)
+        when {
+            !hasTime -> sectionHeading = if (section.containsMatchIn(line)) line else null
+            section.containsMatchIn(line) && !finish -> sectionHeading = line
+        }
         val label = when {
             !hasTime -> line
-            sectionHeading != null && time.matches(line) && !goal.containsMatchIn(line) && !timer.containsMatchIn(line) -> sectionHeading
+            finish -> line
+            sectionHeading != null -> sectionHeading
             time.matches(line) && !time.containsMatchIn(previous) -> previous
             else -> line
         }
-        if (hasTime && (goal.containsMatchIn(line) || timer.containsMatchIn(line))) sectionHeading = null
+        if (hasTime && finish) sectionHeading = null
         if (otherTime.containsMatchIn(label)) continue
         for (match in time.findAll(line)) {
             val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()

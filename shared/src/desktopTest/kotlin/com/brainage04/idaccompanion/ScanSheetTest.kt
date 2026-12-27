@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -170,9 +172,60 @@ class ScanSheetTest {
     }
 
     @Test
-    fun `an edited scan draft keeps its fields through the saver JSON`() {
-        val edited = ScannedTime(courseId = 12, carId = 3, time = "3:21.558", driver = "Edited", grade = "B6", splits = "1:02.123, 2:05.456")
-        val text = Json.encodeToString(ScannedTime.serializer(), edited)
-        assertEquals(edited, Json.decodeFromString(ScannedTime.serializer(), text))
+    fun `relevant text without a time course or car is rejected with a retry`() {
+        val picker = FakePhotoPicker()
+        window(picker, { it.decodeToString().lines() }) { app ->
+            onNodeWithTag("idac.garage.scan-photo").performClick()
+            picker.send(listOf("CREDIT(S) : 0", "FREE PLAY"))
+            waitUntil("the no-result message is shown", LOAD_LIMIT_MS) { onAllNodes(hasText("No time, course or car found", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("idac.scan.save").performClick()
+            waitUntil("the sheet closes", LOAD_LIMIT_MS) { onAllNodes(hasText("No time, course or car found", substring = true)).fetchSemanticsNodes().isEmpty() }
+            assertTrue(app.garage.garage.bests.isEmpty())
+        }
+    }
+
+    @Test
+    fun `an edited draft survives recreating the composition`() = runDesktopComposeUiTest(WINDOW_WIDTH, WINDOW_HEIGHT) {
+        val picker = FakePhotoPicker()
+        lateinit var app: AppController
+        val shown = mutableStateOf(true)
+        setContent {
+            val holder = rememberSaveableStateHolder()
+            if (shown.value) {
+                holder.SaveableStateProvider("app") {
+                    IdacApp(
+                        AppEnvironment(
+                            folder.path,
+                            LaunchOptions(tab = Tab.Garage),
+                            fetcher = RecordedFetcher(sampleFiles()),
+                            photoPicker = picker,
+                            recognizeText = { it.decodeToString().lines() },
+                        ),
+                        onController = { app = it },
+                    )
+                }
+            }
+        }
+        waitUntil("the Garage scan action is shown", LOAD_LIMIT_MS) {
+            onAllNodes(hasTestTag("idac.garage.scan-photo")).fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag("idac.garage.scan-photo").performClick()
+        picker.send(resultLines)
+        waitUntil("the confirm sheet opens", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("idac.scan.time").performTextReplacement("3:33.333")
+        onNodeWithTag("idac.scan.driver").performTextReplacement("Edited driver")
+        waitForIdle()
+
+        shown.value = false
+        waitForIdle()
+        shown.value = true
+        waitForIdle()
+        waitUntil("the restored sheet shows the edited fields", LOAD_LIMIT_MS) { onAllNodes(hasTestTag("idac.scan.time")).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("idac.scan.time").assertTextContains("3:33.333")
+        onNodeWithTag("idac.scan.driver").assertTextContains("Edited driver")
+        onNodeWithTag("idac.scan.save").performClick()
+        waitUntil("the edited time is saved", LOAD_LIMIT_MS) { app.garage.garage.bests.size == 1 }
+        assertEquals(213_333, app.garage.garage.bests.single().timeMs)
+        assertEquals("Edited driver", app.garage.garage.bests.single().driverName)
     }
 }

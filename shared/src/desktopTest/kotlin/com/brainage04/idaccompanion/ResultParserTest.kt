@@ -135,6 +135,21 @@ class ResultParserTest {
         )
         assertNull(croppedGoal.lapTimeMs)
         assertEquals(listOf(62_123, 123_456), croppedGoal.sectionSplitsMs)
+
+        val oneLineMissingGoal = parse(
+            "セクションタイム",
+            "1'02\"123 2'03\"456",
+        )
+        assertNull(oneLineMissingGoal.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), oneLineMissingGoal.sectionSplitsMs)
+
+        val oneLineCroppedGoal = parse(
+            "セクションタイム",
+            "1'02\"123 2'03\"456",
+            "ゴールタイム 3'21\"6Té",
+        )
+        assertNull(oneLineCroppedGoal.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), oneLineCroppedGoal.sectionSplitsMs)
     }
 
     @Test
