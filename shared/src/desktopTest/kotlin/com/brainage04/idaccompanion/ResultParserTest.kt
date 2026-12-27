@@ -450,6 +450,37 @@ class ResultParserTest {
             assertTrue(bestLabelLine.sectionSplitsMs.isEmpty(), text)
         }
         for (text in listOf(
+            "BEST LAP TIME 2:15.001",
+            "BEST LAP TIME 2:15.001\nGoal Time 2'26\"6Té",
+        )) {
+            val bestLap = parseResult(text)
+            assertNull(bestLap.lapTimeMs, text)
+            assertTrue(bestLap.sectionSplitsMs.isEmpty(), text)
+        }
+        for (text in listOf(
+            "BEST LAP TIME 2:15.001\nGoal Time 2:26.052",
+            "BEST LAP TIME 2:15.001 Goal Time 2:26.052",
+        )) {
+            val bestLap = parseResult(text)
+            assertEquals(146_052, bestLap.lapTimeMs, text)
+            assertTrue(bestLap.sectionSplitsMs.isEmpty(), text)
+        }
+        val combinedFields = parseResult("DRIVER: TAKUMI GRADE: B6")
+        assertEquals("TAKUMI", combinedFields.driverName)
+        assertEquals("B6", combinedFields.grade)
+        val japaneseFields = parseResult("ドライバー: タカシ 走り屋グレード: E5")
+        assertEquals("タカシ", japaneseFields.driverName)
+        assertEquals("E5", japaneseFields.grade)
+
+        val signedGap = reconcileOcrLines(
+            listOf(OcrLine("2:26.052", 0, 0, 100, 20), OcrLine("0:01.234", 0, 30, 100, 50)),
+            listOf(OcrLine("Goal Time 2:26.052 +0:01.234", 0, 0, 260, 50)),
+        )
+        val signedDraft = parse(*signedGap.toTypedArray())
+        assertEquals(146_052, signedDraft.lapTimeMs)
+        assertTrue(signedDraft.sectionSplitsMs.isEmpty())
+
+        for (text in listOf(
             "BEST TIME\n2:15.001\nGoal Time 2'26\"6Té",
             "ベストタイム\n2:15.001\nゴールタイム 2'26\"6Té",
         )) {

@@ -78,7 +78,7 @@ private fun parseDirection(text: String): String = when (val word = routeWord.fi
     else -> word.orEmpty()
 }
 
-private enum class Field(pattern: String) {
+private enum class Field(val pattern: String) {
     Course("走行コース|コース名?|course(?: name)?\\b|track\\b"),
     Weather("天候|天気|weather\\b|condition\\b"),
     Route("走行方向|方向|ルート|direction\\b|route\\b"),
@@ -87,16 +87,37 @@ private enum class Field(pattern: String) {
     Car("使用車種|車種|使用車両|マシン|クルマ|car(?: name)?\\b|vehicle\\b|model\\b");
 
     val label = Regex("^(?:$pattern)[: |]*", RegexOption.IGNORE_CASE)
+    val inlineMarker = Regex("""\s+(?:$pattern)\s*[:|：]\s*""", RegexOption.IGNORE_CASE)
 }
 
 private fun fields(lines: List<String>): Map<Field, String> = buildMap {
     var pending: Field? = null
     for (line in lines) {
-        val label = Field.entries.firstOrNull { it.label.containsMatchIn(line) }
-        val field = label ?: pending ?: continue
-        val value = field.label.replaceFirst(line, "").trim()
-        pending = if (value.isEmpty()) field else null
-        if (value.isNotEmpty() && !time.containsMatchIn(value) && !timer.containsMatchIn(value)) put(field, value)
+        val first = Field.entries.firstOrNull { it.label.containsMatchIn(line) }
+        if (first == null) {
+            val field = pending ?: continue
+            pending = null
+            val value = line.trim()
+            if (value.isNotEmpty() && !time.containsMatchIn(value) && !timer.containsMatchIn(value)) put(field, value)
+            continue
+        }
+        var current: Field = first
+        var cursor = first.label.find(line)?.range?.last?.plus(1) ?: 0
+        while (true) {
+            val next = Field.entries.mapNotNull { field ->
+                field.inlineMarker.find(line)?.takeIf { it.range.first >= cursor }?.let { field to it }
+            }.minByOrNull { it.second.range.first }
+            val end = next?.second?.range?.first ?: line.length
+            val value = line.substring(cursor, end).trim()
+            if (value.isEmpty()) {
+                pending = current
+            } else if (!time.containsMatchIn(value) && !timer.containsMatchIn(value)) {
+                put(current, value)
+            }
+            if (next == null) break
+            current = next.first
+            cursor = next.second.range.last + 1
+        }
     }
 }
 
@@ -109,21 +130,32 @@ private const val MARKER_OTHER = 1
 private const val MARKER_SECTION = 2
 
 private fun markers(line: String): List<LabelMarker> = buildList {
-    for (match in goal.findAll(line)) add(LabelMarker(match.range.first, MARKER_GOAL, match.value))
-    for (match in otherTime.findAll(line)) add(LabelMarker(match.range.first, MARKER_OTHER, match.value))
+    val exclusions = otherTime.findAll(line).toList()
+    val tokenStarts = time.findAll(line).map { it.range.first }.toList()
+    fun followsExclusion(start: Int): Boolean = exclusions.any { exclusion ->
+        exclusion.range.first < start && tokenStarts.none { it > exclusion.range.last && it < start }
+    }
+    for (match in goal.findAll(line)) {
+        if (!followsExclusion(match.range.first)) add(LabelMarker(match.range.first, MARKER_GOAL, match.value))
+    }
+    for (match in exclusions) add(LabelMarker(match.range.first, MARKER_OTHER, match.value))
     for (match in section.findAll(line)) add(LabelMarker(match.range.first, MARKER_SECTION, match.value))
 }.sortedWith(compareBy({ it.start }, { it.kind }))
 
-internal fun ocrTokenLabels(text: String): Map<Int, String> {
+internal data class OcrTokenInfo(val label: String, val excluded: Boolean)
+
+internal fun ocrTokenLabels(text: String): Map<Int, OcrTokenInfo> {
     val line = normalizeOcrLine(text)
     val lineMarkers = markers(line)
-    if (lineMarkers.isEmpty()) return emptyMap()
     val markerUse = IntArray(lineMarkers.size)
-    val labels = mutableMapOf<Int, String>()
+    val labels = mutableMapOf<Int, OcrTokenInfo>()
     for (match in time.findAll(line)) {
-        val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
-        if (sign != null && sign in "+-±−") continue
         val ms = timeMs(match) ?: continue
+        val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
+        if (sign != null && sign in "+-±−") {
+            labels[ms] = OcrTokenInfo("", excluded = true)
+            continue
+        }
         var markerIndex = -1
         for (m in lineMarkers.indices) {
             if (lineMarkers[m].start < match.range.first && lineMarkers[m].start >= markerIndex) markerIndex = m
@@ -132,9 +164,9 @@ internal fun ocrTokenLabels(text: String): Map<Int, String> {
         val marker = lineMarkers[markerIndex]
         markerUse[markerIndex]++
         labels[ms] = if (marker.kind == MARKER_OTHER) {
-            if (markerUse[markerIndex] == 1) marker.text else ""
+            OcrTokenInfo("", excluded = markerUse[markerIndex] == 1)
         } else {
-            marker.text
+            OcrTokenInfo(marker.text, excluded = false)
         }
     }
     return labels

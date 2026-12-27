@@ -63,23 +63,28 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
         val spanningTimes = cluster.maxOfOrNull { ocrValidTimeCount(it.text) } ?: 0
         val sectionLabel = cluster.firstNotNullOfOrNull { ocrSectionLabel(it.text) }
         val exclusion = cluster.firstNotNullOfOrNull { ocrExclusionFor(it.text) }
-        val tokenLabels = mutableMapOf<Int, String>()
+        val tokenLabels = mutableMapOf<Int, OcrTokenInfo>()
         for (member in cluster) {
-            for ((ms, tokenLabel) in ocrTokenLabels(member.text)) tokenLabels.putIfAbsent(ms, tokenLabel)
+            for ((ms, tokenInfo) in ocrTokenLabels(member.text)) tokenLabels.getOrPut(ms) { tokenInfo }
+        }
+        fun childExcluded(line: OcrLine): Boolean {
+            val ms = ocrWholeTimeMs(line.text) ?: return false
+            return tokenLabels[ms]?.excluded == true
         }
         fun childLabel(line: OcrLine): String? {
             val ms = ocrWholeTimeMs(line.text)
-            if (ms != null && tokenLabels.containsKey(ms)) return tokenLabels.getValue(ms)
+            if (ms != null && tokenLabels.containsKey(ms)) return tokenLabels.getValue(ms).label
             return if (exclusion != null && ms == exclusion.second) exclusion.first else sectionLabel
         }
+        val children = independent.filterNot { childExcluded(it) }
         if (childTimes > 0) {
-            if (childTimes > spanningTimes) return independent.map { labelled(it, childLabel(it)) }
-            if (childTimes == spanningTimes && independent.all { ocrValidTimeCount(it.text) > 0 }) {
-                return independent.map { labelled(it, childLabel(it)) }
+            if (childTimes > spanningTimes) return children.map { labelled(it, childLabel(it)) }
+            if (childTimes == spanningTimes && independent.all { ocrValidTimeCount(it.text) > 0 } && children.isNotEmpty()) {
+                return children.map { labelled(it, childLabel(it)) }
             }
         }
-        if (spanningTimes == 0 && independent.all { ocrIsCompleteField(it.text) }) {
-            return independent.map { labelled(it, childLabel(it)) }
+        if (spanningTimes == 0 && independent.all { ocrIsCompleteField(it.text) } && children.isNotEmpty()) {
+            return children.map { labelled(it, childLabel(it)) }
         }
     }
     var best = cluster.first()

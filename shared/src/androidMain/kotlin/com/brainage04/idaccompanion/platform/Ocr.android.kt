@@ -54,7 +54,7 @@ private suspend fun readLines(image: InputImage, client: MlKitTextRecognizer): L
     client.close()
 }
 
-private fun decodeBitmap(bytes: ByteArray): Bitmap {
+fun decodeBitmap(bytes: ByteArray): Bitmap {
     if (bytes.isEmpty()) throw PhotoException("That photo is empty.")
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

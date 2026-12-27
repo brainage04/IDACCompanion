@@ -85,6 +85,7 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation("androidx.exifinterface:exifinterface:1.4.1")
     androidTestImplementation(libs.compose.foundation)
     androidTestImplementation(libs.compose.ui.test)
     androidTestImplementation(libs.androidx.test.runner)
