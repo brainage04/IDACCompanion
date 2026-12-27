@@ -4,7 +4,7 @@
     scripts/make_icons.py [--resvg PATH]
 
 Writes branding/idac-icon.svg, the Android adaptive-icon layers under androidApp/src/main/res, the desktop window
-icon (desktopApp/src/main/resources/idac-icon.png) and the freedesktop icon sizes (desktopApp/packaging/icons).
+icon (desktopApp/src/main/resources/icon.png) and the freedesktop icon sizes (desktopApp/packaging/icons).
 Needs resvg for the PNGs (https://github.com/linebender/resvg).
 """
 from __future__ import annotations
@@ -118,7 +118,7 @@ def main() -> None:
     (res / "drawable/ic_launcher_foreground.xml").write_text(android_foreground(False), encoding="utf-8")
     (res / "drawable/ic_launcher_monochrome.xml").write_text(android_foreground(True), encoding="utf-8")
 
-    window = ROOT / "desktopApp/src/main/resources/idac-icon.png"
+    window = ROOT / "desktopApp/src/main/resources/icon.png"
     window.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([args.resvg, "-w", "512", "-h", "512", str(full), str(window)], check=True)
     for size in ICON_SIZES:
