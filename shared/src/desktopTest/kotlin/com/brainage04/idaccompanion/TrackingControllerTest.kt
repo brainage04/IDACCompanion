@@ -284,6 +284,7 @@ class TrackingControllerTest {
         assertNull(crew.problem)
         assertEquals(2, crew.hits.size)
         assertEquals(setOf("friend:0", "friend:1"), crew.hits.map { it.driverId }.toSet())
+        assertEquals(1, results.writes)
         val saved = results.text.orEmpty()
         assertTrue(saved.contains("Player2"))
         assertTrue(saved.contains("friend:1"))
