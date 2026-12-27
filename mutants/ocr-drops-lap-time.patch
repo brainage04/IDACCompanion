@@ -1,12 +1,12 @@
 diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/scan/ResultParser.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/scan/ResultParser.kt
-index f6de406..eaf76ae 100644
+index e104bed..9499c17 100644
 --- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/scan/ResultParser.kt
 +++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/scan/ResultParser.kt
-@@ -46,7 +46,7 @@ private fun timeMs(match: MatchResult): Int? {
+@@ -42,7 +42,7 @@ private fun timeMs(match: MatchResult): Int? {
+     val minutes = ocrDigits(match.groupValues[1]).toIntOrNull() ?: return null
      val seconds = ocrDigits(match.groupValues[2]).toIntOrNull() ?: return null
      val millis = ocrDigits(match.groupValues[3]).toIntOrNull() ?: return null
-     if (minutes > 59 || seconds >= SECONDS_PER_MINUTE) return null
--    return minutes * MS_PER_MINUTE + seconds * MS_PER_SECOND + millis
+-    return LapTime.parse("$minutes:${seconds.toString().padStart(2, '0')}.${millis.toString().padStart(3, '0')}")
 +    return null
  }
  private val goal = Regex("""ゴール|\b(?:goal|lap|total)\s*time\b""", RegexOption.IGNORE_CASE)
