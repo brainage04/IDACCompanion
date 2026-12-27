@@ -210,6 +210,8 @@ internal fun ScanSheet(app: AppController, picker: PhotoPicker, recognizeText: T
                                 draft.driverName, draft.grade, draft.sectionSplitsMs.joinToString(", ", transform = LapTime::format))
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: PhotoException) {
                     Failed(e.message.orEmpty())
                 } catch (_: Exception) {

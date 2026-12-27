@@ -695,6 +695,33 @@ class ResultParserTest {
     val attackEvidenceDraft = parse(*attackEvidence.toTypedArray())
     assertNull(attackEvidenceDraft.lapTimeMs)
     assertEquals(listOf(62_123, 123_456), attackEvidenceDraft.sectionSplitsMs)
+    val sectionLabelTransfer = listOf(
+        listOf(OcrLine("1'02\"123 3'21\"558", 0, 0, 260, 20)) to
+            listOf(OcrLine("セクション1", 0, 0, 100, 20), OcrLine("ゴールタイム 3'21\"558", 110, 0, 260, 20)),
+        listOf(OcrLine("セクション1", 0, 0, 100, 20), OcrLine("ゴールタイム 3'21\"558", 110, 0, 260, 20)) to
+            listOf(OcrLine("1'02\"123 3'21\"558", 0, 0, 260, 20)),
+    )
+    for ((primary, secondary) in sectionLabelTransfer) {
+        val transferred = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+        assertEquals(201_558, transferred.lapTimeMs)
+        assertEquals(listOf(62_123), transferred.sectionSplitsMs)
+    }
+    for ((primary, secondary) in listOf(
+        listOf(OcrLine("SECTION1 1'02\"123 3'21\"558", 0, 0, 260, 20)) to listOf(OcrLine("Goal Time 3'21\"558", 100, 0, 260, 20)),
+        listOf(OcrLine("Goal Time 3'21\"558", 100, 0, 260, 20)) to listOf(OcrLine("SECTION1 1'02\"123 3'21\"558", 0, 0, 260, 20)),
+    )) {
+        val sectionMerged = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+        assertEquals(201_558, sectionMerged.lapTimeMs)
+        assertEquals(listOf(62_123), sectionMerged.sectionSplitsMs)
+    }
+    for ((primary, secondary) in listOf(
+        listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)) to listOf(OcrLine("1'02\"123 3'21\"556", 0, 0, 260, 20)),
+        listOf(OcrLine("1'02\"123 3'21\"556", 0, 0, 260, 20)) to listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)),
+    )) {
+        val disagreement = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+        assertEquals(201_556, disagreement.lapTimeMs)
+        assertEquals(listOf(62_123), disagreement.sectionSplitsMs)
+    }
     val croppedMergeLabel = reconcileOcrLines(
         listOf(OcrLine("Goal Time 2'26\"6Té", 0, 0, 200, 20)),
         listOf(OcrLine("1'02\"123 2'26\"6Té", 0, 0, 260, 20)),

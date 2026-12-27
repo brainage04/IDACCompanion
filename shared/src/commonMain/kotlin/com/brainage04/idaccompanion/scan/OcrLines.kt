@@ -121,14 +121,17 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
     }
     val finishLine = cluster.firstOrNull { ocrLineHasFinishEvidence(it.text) }
     val finishMs = finishLine?.let { ocrFinishTime(it.text) }
+    val finishLabel = finishLine?.let { ocrLineLabel(it.text) }
     if (finishLine != null && best != finishLine) {
         if (finishMs == null) return listOf(finishLine, best)
-        if (label != null) {
-            val labelledText = ocrLabelTimeToken(best.text, label, finishMs)
+        if (finishLabel != null) {
+            val labelledText = ocrLabelTimeToken(best.text, finishLabel, finishMs)
             if (labelledText != null) return listOf(best.copy(text = labelledText))
         }
+        if (ocrValidTimeCount(best.text) > 1) return listOf(finishLine, best)
+        return listOf(best)
     }
-    return listOf(labelled(best, label))
+    return listOf(labelled(best, finishLabel ?: label))
 }
 
 private fun verticalOverlap(a: OcrLine, b: OcrLine): Float {
