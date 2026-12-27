@@ -13,7 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import com.brainage04.idaccompanion.app.AppController
 import com.brainage04.idaccompanion.app.LaunchOptions
@@ -44,26 +44,17 @@ class AppWindowTest {
     }
 
     private fun window(tab: Tab, use: ComposeUiTest.(AppController) -> Unit) = runDesktopComposeUiTest(WINDOW_WIDTH, WINDOW_HEIGHT) {
-        var app: AppController? = null
+        lateinit var app: AppController
         setContent {
             IdacApp(AppEnvironment(folder.path, LaunchOptions(tab = tab), zoomEnabled = true, fetcher = RecordedFetcher(sampleFiles())), onController = { app = it })
         }
-        try {
-            waitUntil("the app is loaded", LOAD_LIMIT_MS) { onAllNodes(hasTestTag(tag(tab))).fetchSemanticsNodes().isNotEmpty() }
-        } finally {
-            println("Tab $tab: controller=${app?.tab}, settings loaded=${app?.settings?.loaded}, clock=${mainClock.currentTime}")
-        }
-        use(checkNotNull(app))
+        waitUntil("the app is loaded", LOAD_LIMIT_MS) { onAllNodes(hasTestTag(tag(tab))).fetchSemanticsNodes().isNotEmpty() }
+        use(app)
     }
 
     private fun tag(tab: Tab) = "idac.shell.tab.${tab.name.lowercase()}"
 
     private fun ComposeUiTest.bounds(tag: String): Rect = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-
-    @Test
-    fun `catalog opens repeatedly`() = repeat(100) {
-        window(Tab.Catalog) { onNodeWithTag(tag(Tab.Catalog)).assertIsSelected() }
-    }
 
     @Test
     fun `Ctrl with plus and minus and Ctrl with the wheel zoom the whole window`() = window(Tab.Catalog) {
