@@ -32,8 +32,8 @@ interface BlobStore {
     /** Removes the file under [key] when present. */
     suspend fun delete(key: String)
 
-    /** Keys of every stored file. */
-    suspend fun keys(): List<String>
+    /** Keys of top-level stored files; test doubles with no files may leave this empty. */
+    suspend fun keys(): List<String> = emptyList()
 }
 
 expect fun platformFetcher(): Fetcher
