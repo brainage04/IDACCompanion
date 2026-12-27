@@ -68,8 +68,8 @@ import com.brainage04.idaccompanion.sega.ScoreKind
 private val FILTER_PANEL_WIDTH = 340.dp
 private val RANK_COLUMN_WIDTH = 44.dp
 private const val ALL_KEY = -1
-private val TITLE_BANNER_HEIGHT = 22.dp
-private const val TITLE_BANNER_ASPECT = 540f / 92f
+internal val TITLE_BANNER_HEIGHT = 22.dp
+internal const val TITLE_BANNER_ASPECT = 540f / 92f
 private val WHITESPACE = Regex("\\s+")
 
 @Composable

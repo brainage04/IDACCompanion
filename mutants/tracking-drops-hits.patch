@@ -1,0 +1,12 @@
+diff --git a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/tracking/Tracking.kt b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/tracking/Tracking.kt
+index 74f11cf..2b8208b 100644
+--- a/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/tracking/Tracking.kt
++++ b/shared/src/commonMain/kotlin/com/brainage04/idaccompanion/tracking/Tracking.kt
+@@ -69,6 +69,6 @@ internal class DriverMatcher(settings: TrackingSettings) {
+                 )
+             }
+         }
+-        return best.values
++        return emptyList()
+     }
+ }

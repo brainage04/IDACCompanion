@@ -10,6 +10,11 @@ import com.brainage04.idaccompanion.platform.nfkc
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 const val SEGA_RANKING_BASE_URL = "https://initiald.sega.jp/inidac/json/ranking/v1"
@@ -105,6 +110,15 @@ class SegaApi(
 
     /** Files SEGA answered 404 for, and when. A combination with no file is not asked for again within the fresh window. */
     private val notFound = HashMap<String, Long>()
+    private val loadMutex = Mutex()
+    private val inFlight = HashMap<String, CompletableDeferred<LoadOutcome>>()
+
+    private sealed interface LoadOutcome {
+        val fromNetwork: Boolean
+
+        class Value(val value: Any, override val fromNetwork: Boolean) : LoadOutcome
+        class Failure(val error: Throwable, override val fromNetwork: Boolean) : LoadOutcome
+    }
 
     fun clearCache() {
         memory.clear()
@@ -211,9 +225,66 @@ class SegaApi(
     }
 
     private suspend fun <T : Any> load(file: String, refresh: Boolean, parse: (url: String, bytes: ByteArray) -> T): T {
-        if (!refresh) lookup(file, parse)?.takeIf { it.fresh }?.let { return it.value }
+        while (true) {
+            if (!refresh) peek<T>(file)?.takeIf { it.fresh }?.let { return it.value }
+            var leader = false
+            val gate: CompletableDeferred<LoadOutcome> = loadMutex.withLock {
+                if (!refresh) peek<T>(file)?.takeIf { it.fresh }?.let { return it.value }
+                inFlight[file] ?: CompletableDeferred<LoadOutcome>().also {
+                    leader = true
+                    inFlight[file] = it
+                }
+            }
+            if (!leader) {
+                val outcome = try {
+                    gate.await()
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
+                if (refresh && !outcome.fromNetwork) continue
+                when (outcome) {
+                    is LoadOutcome.Value -> {
+                        @Suppress("UNCHECKED_CAST") // the shared gate holds the value parsed for this file
+                        return outcome.value as T
+                    }
+                    is LoadOutcome.Failure -> throw outcome.error
+                }
+            }
+            val outcome = try {
+                if (!refresh) {
+                    val cached = lookup(file, parse)?.takeIf { it.fresh }
+                    if (cached != null) {
+                        LoadOutcome.Value(cached.value, fromNetwork = false)
+                    } else {
+                        val url = "$baseUrl/$file"
+                        if (notFound[file]?.let { now() - it < FRESH_WINDOW_MS } == true) {
+                            LoadOutcome.Failure(SegaException.NotFound(url), fromNetwork = false)
+                        } else {
+                            LoadOutcome.Value(fetchNetwork(file, parse), fromNetwork = true)
+                        }
+                    }
+                } else {
+                    LoadOutcome.Value(fetchNetwork(file, parse), fromNetwork = true)
+                }
+            } catch (e: CancellationException) {
+                loadMutex.withLock { if (inFlight[file] === gate) inFlight.remove(file) }
+                gate.cancel(e)
+                throw e
+            } catch (e: Throwable) {
+                LoadOutcome.Failure(e, fromNetwork = true)
+            }
+            loadMutex.withLock { if (inFlight[file] === gate) inFlight.remove(file) }
+            gate.complete(outcome)
+            when (outcome) {
+                is LoadOutcome.Value -> return outcome.value as T
+                is LoadOutcome.Failure -> throw outcome.error
+            }
+        }
+    }
+
+    private suspend fun <T : Any> fetchNetwork(file: String, parse: (url: String, bytes: ByteArray) -> T): T {
         val url = "$baseUrl/$file"
-        if (!refresh && notFound[file]?.let { now() - it < FRESH_WINDOW_MS } == true) throw SegaException.NotFound(url)
         val response = fetcher.get(url)
         when {
             response.status == 404 -> {

@@ -41,7 +41,7 @@ private const val TRAINING_NETWORK_WAIT_MS = 1500L
 private const val USAGE = """Usage: IDACCompanion [options]
   --data-dir DIR      folder for garage.json (default: ${'$'}XDG_DATA_HOME/idac-companion)
   --window WxH        window size in dp (default ${DEFAULT_WIDTH}x$DEFAULT_HEIGHT)
-  --tab NAME          Rankings, Catalog or Garage
+  --tab NAME          Rankings, Catalog, Garage or Crew
   --theme dark|light  override the system theme
   --query TEXT        catalog search text
   --select KIND:ID    open a catalog entry, for example car:0 or course:12

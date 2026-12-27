@@ -96,6 +96,8 @@ class NavigationTest {
             api = SegaApi(fetcher),
             garageRepository = FileGarageRepository(MemoryStore()),
             settingsStore = MemoryStore(),
+            trackingStore = MemoryStore(),
+            trackingResults = MemoryStore(),
             images = ImageRepository(RecordedFetcher(emptyMap())),
             options = options,
         )
@@ -114,6 +116,13 @@ class NavigationTest {
             Snapshot.sendApplyNotifications()
             runCurrent()
         }
+    }
+
+    @Test
+    fun crewTabStartsWithoutHistory() = runTest {
+        val app = app(LaunchOptions(tab = Tab.Crew))
+        assertEquals(Tab.Crew, app.tab)
+        assertFalse(app.canGoBack)
     }
 
     @Test
