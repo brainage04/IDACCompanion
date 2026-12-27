@@ -395,6 +395,17 @@ class ResultParserTest {
         val splitThenDraft = parse("セクションタイム", *splitThenFinish.toTypedArray())
         assertEquals(201_558, splitThenDraft.lapTimeMs)
         assertEquals(listOf(62_123), splitThenDraft.sectionSplitsMs)
+
+        val bestThenGoal = reconcileOcrLines(
+            listOf(
+                OcrLine("2:15.001", 0, 0, 100, 20),
+                OcrLine("Goal Time 2:26.052", 0, 30, 220, 50),
+            ),
+            listOf(OcrLine("BEST TIME 2:15.001 2:26.052", 0, 0, 220, 50)),
+        )
+        val bestThenGoalDraft = parse(*bestThenGoal.toTypedArray())
+        assertEquals(146_052, bestThenGoalDraft.lapTimeMs)
+        assertEquals(emptyList<Int>(), bestThenGoalDraft.sectionSplitsMs)
     }
 
     @Test
