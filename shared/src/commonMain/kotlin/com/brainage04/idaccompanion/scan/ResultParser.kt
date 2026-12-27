@@ -221,19 +221,28 @@ internal fun ocrFinishTime(text: String): Int? {
     return timerAttached(line)?.second
 }
 
-private const val FINISH_MATCH_TOLERANCE_MS = 5_000
+internal const val FINISH_MATCH_TOLERANCE_MS = 5_000
 
 internal fun ocrLabelTimeToken(text: String, label: String, ms: Int): String? {
     val line = normalizeOcrLine(text)
-    val matches = time.findAll(line).filter { timeMs(it) != null }.toList()
+    val marks = tokenMarks(line)
+    val excludedStarts = marks.filter { it.excluded }.map { it.start }.toSet()
+    val matches = time.findAll(line).filter { timeMs(it) != null && it.range.first !in excludedStarts }.toList()
     if (matches.isEmpty()) return null
     val target = matches.firstOrNull { timeMs(it) == ms }
         ?: matches.filter { kotlin.math.abs((timeMs(it) ?: 0) - ms) <= FINISH_MATCH_TOLERANCE_MS }
             .minByOrNull { kotlin.math.abs((timeMs(it) ?: 0) - ms) }
         ?: return null
     val targetMs = timeMs(target) ?: return null
-    if (tokenMarks(line).any { it.ms == targetMs && goal.containsMatchIn(it.label) }) return null
-    return line.substring(0, target.range.first) + "$label " + line.substring(target.range.first)
+    if (marks.any { it.ms == targetMs && goal.containsMatchIn(it.label) }) return null
+    val insertLabel = if (goal.containsMatchIn(label)) {
+        label
+    } else if (label.any { it.code > 127 }) {
+        "ゴールタイム"
+    } else {
+        "Goal Time"
+    }
+    return line.substring(0, target.range.first) + "$insertLabel " + line.substring(target.range.first)
 }
 
 private fun finishLine(line: String): Boolean {

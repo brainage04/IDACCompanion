@@ -738,6 +738,49 @@ class ResultParserTest {
         assertEquals(201_558, farSplit.lapTimeMs)
         assertEquals(listOf(62_123, 123_456), farSplit.sectionSplitsMs)
     }
+    for (label in listOf("TIME", "タイム")) {
+        for ((primary, secondary) in listOf(
+            listOf(OcrLine("$label 3'21\"558", 0, 0, 200, 20)) to
+                listOf(OcrLine("SECTION1 1'02\"123 3'21\"558", 0, 0, 260, 20)),
+            listOf(OcrLine("SECTION1 1'02\"123 3'21\"558", 0, 0, 260, 20)) to
+                listOf(OcrLine("$label 3'21\"558", 0, 0, 200, 20)),
+        )) {
+            val timerTransfer = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+            assertEquals(201_558, timerTransfer.lapTimeMs, label)
+            assertEquals(listOf(62_123), timerTransfer.sectionSplitsMs, label)
+        }
+    }
+    for ((primary, secondary) in listOf(
+        listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)) to listOf(OcrLine("ゴールタイム 3'21\"556", 0, 0, 200, 20)),
+        listOf(OcrLine("ゴールタイム 3'21\"556", 0, 0, 200, 20)) to listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)),
+    )) {
+        val singleGoal = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+        assertTrue(singleGoal.lapTimeMs == 201_556 || singleGoal.lapTimeMs == 201_558)
+        assertTrue(singleGoal.sectionSplitsMs.isEmpty())
+    }
+    for ((primary, secondary) in listOf(
+        listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)) to listOf(OcrLine("Goal Time 3'21\"556 1'02\"123", 0, 0, 300, 20)),
+        listOf(OcrLine("Goal Time 3'21\"556 1'02\"123", 0, 0, 300, 20)) to listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)),
+    )) {
+        val mergedGoal = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+        assertEquals(201_556, mergedGoal.lapTimeMs)
+        assertEquals(listOf(62_123), mergedGoal.sectionSplitsMs)
+    }
+    for ((primary, secondary) in listOf(
+        listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)) to listOf(OcrLine("BEST TIME 3'20\"000 1'02\"123", 0, 0, 300, 20)),
+        listOf(OcrLine("BEST TIME 3'20\"000 1'02\"123", 0, 0, 300, 20)) to listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 20)),
+    )) {
+        val nearBest = parse(*reconcileOcrLines(primary, secondary).toTypedArray())
+        assertEquals(201_558, nearBest.lapTimeMs)
+        assertEquals(listOf(62_123), nearBest.sectionSplitsMs)
+    }
+    val spanningFarSplits = reconcileOcrLines(
+        listOf(OcrLine("1'02\"123", 0, 0, 120, 20), OcrLine("2'03\"456", 0, 30, 120, 50)),
+        listOf(OcrLine("Goal Time 3'21\"558", 0, 0, 200, 50)),
+    )
+    val farSplitEvidence = parse(*spanningFarSplits.toTypedArray())
+    assertEquals(201_558, farSplitEvidence.lapTimeMs)
+    assertEquals(listOf(62_123, 123_456), farSplitEvidence.sectionSplitsMs)
     val croppedMergeLabel = reconcileOcrLines(
         listOf(OcrLine("Goal Time 2'26\"6Té", 0, 0, 200, 20)),
         listOf(OcrLine("1'02\"123 2'26\"6Té", 0, 0, 260, 20)),
