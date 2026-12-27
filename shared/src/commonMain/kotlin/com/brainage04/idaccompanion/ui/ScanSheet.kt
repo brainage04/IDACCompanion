@@ -52,6 +52,7 @@ private const val PENDING_SCAN_PREFIX = "pending-"
 private const val READING_PREFIX = "reading:"
 private const val FAILED_PREFIX = "failed:"
 private val PENDING_SCAN_KEY = Regex("""^pending-scan-\d+--?\d+$""")
+private const val PENDING_RETENTION_MS = 24 * 60 * 60 * 1000L
 
 private fun pendingKey(scanId: String) = "$PENDING_SCAN_PREFIX$scanId"
 
@@ -61,11 +62,13 @@ private object ActiveScans {
 
 internal suspend fun sweepInactivePendingScans(store: BlobStore) {
     val active = ActiveScans.ids.toSet()
+    val cutoff = nowMs() - PENDING_RETENTION_MS
     store.keys()
         .filter { PENDING_SCAN_KEY.matches(it) && it.removePrefix(PENDING_SCAN_PREFIX) !in active }
         .forEach { key ->
             try {
-                store.delete(key)
+                val savedAt = store.read(key)?.savedAtMs ?: return@forEach
+                if (savedAt <= cutoff) store.delete(key)
             } catch (_: Exception) {
             }
         }
@@ -92,7 +95,7 @@ private fun scanSaver() = Saver<ScanState, String>(
 
 private suspend fun savePending(store: BlobStore, scanId: String, bytes: ByteArray) {
     try {
-        store.write(pendingKey(scanId), bytes, 0L)
+        store.write(pendingKey(scanId), bytes, nowMs())
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

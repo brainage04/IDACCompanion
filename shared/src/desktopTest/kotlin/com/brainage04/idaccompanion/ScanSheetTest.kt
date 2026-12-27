@@ -316,11 +316,15 @@ class ScanSheetTest {
         val store = MemoryBlobStore()
         store.files["pending-scan-123-45"] = StoredBlob(byteArrayOf(1, 2), 0L)
         store.files["pending-scan-123--45"] = StoredBlob(byteArrayOf(1, 2), 0L)
+        store.files["pending-scan-777-42"] = StoredBlob(byteArrayOf(1, 2), com.brainage04.idaccompanion.platform.nowMs())
         store.files["pending-receipts.jpg"] = StoredBlob(byteArrayOf(3, 4), 0L)
         store.files["pending-scan-1-1/keep.txt"] = StoredBlob(byteArrayOf(5, 6), 0L)
         store.files["notes.txt"] = StoredBlob(byteArrayOf(7, 8), 0L)
         sweepInactivePendingScans(store)
-        assertEquals(setOf("pending-receipts.jpg", "pending-scan-1-1/keep.txt", "notes.txt"), store.files.keys)
+        assertEquals(
+            setOf("pending-scan-777-42", "pending-receipts.jpg", "pending-scan-1-1/keep.txt", "notes.txt"),
+            store.files.keys,
+        )
     }
 
     @Test

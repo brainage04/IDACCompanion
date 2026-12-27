@@ -44,8 +44,8 @@ private fun timeMs(match: MatchResult): Int? {
     val millis = ocrDigits(match.groupValues[3]).toIntOrNull() ?: return null
     return LapTime.parse("$minutes:${seconds.toString().padStart(2, '0')}.${millis.toString().padStart(3, '0')}")
 }
-private val goal = Regex("""ゴール|\b(?:goal|lap|total)\s*time\b""", RegexOption.IGNORE_CASE)
-private val timer = Regex("""タイム|\btime\b""", RegexOption.IGNORE_CASE)
+private val goal = Regex("""ゴール|\b(?:goal|lap|total)\s*time(?=\d|\b)""", RegexOption.IGNORE_CASE)
+private val timer = Regex("""タイム|\btime(?=\d|\b)""", RegexOption.IGNORE_CASE)
 private val section = Regex("""セクション|\b(?:sections?|splits?)\s*\d*\b""", RegexOption.IGNORE_CASE)
 private val otherTime = Regex("""自己ベスト|ベストタイム|\b(?:best|record|gap|ghost)\b""", RegexOption.IGNORE_CASE)
 private val gradeToken = Regex("""(?<![\p{L}\d])[A-Za-z]{1,2}\d(?![\p{L}\d])""")
@@ -211,10 +211,7 @@ private fun times(lines: List<String>): List<Reading> = buildList {
         val previous = lines.getOrNull(index - 1).orEmpty()
         val hasTime = time.containsMatchIn(line)
         val finish = finishLine(line)
-        when {
-            !hasTime -> sectionHeading = if (section.containsMatchIn(line)) line else null
-            section.containsMatchIn(line) && !finish -> sectionHeading = line
-        }
+        if (!hasTime) sectionHeading = if (section.containsMatchIn(line)) line else null
         if (hasTime && finish) sectionHeading = null
         val previousHeading = previous.isNotBlank() && !time.containsMatchIn(previous) && damagedTime.find(previous) == null &&
             (markers(previous).isNotEmpty() || timer.containsMatchIn(previous) || section.containsMatchIn(previous) || goal.containsMatchIn(previous))
@@ -249,6 +246,7 @@ private fun times(lines: List<String>): List<Reading> = buildList {
             }
             add(Reading(mark.ms, tokenLabel))
         }
+        if (hasTime && section.containsMatchIn(line) && !finish) sectionHeading = line
     }
 }
 

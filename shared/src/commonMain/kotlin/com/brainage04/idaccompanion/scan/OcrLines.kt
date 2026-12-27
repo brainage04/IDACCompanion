@@ -63,7 +63,11 @@ private fun resolveCluster(cluster: List<OcrLine>): List<OcrLine> {
             .maxByOrNull { ocrValidTimeCount(it.text) }
         if (finishEvidence != null && independent.none { ocrLineLabel(it.text) != null }) {
             val evidenceTimes = ocrAllTimes(finishEvidence.text).toSet()
-            val extras = independent.filter { child -> ocrAllTimes(child.text).any { it !in evidenceTimes } }
+            val orderedIndependent = orderOcrLines(independent)
+            val finishChild = orderedIndependent.minByOrNull { kotlin.math.abs(it.top - finishEvidence.top) }
+            val extras = orderedIndependent.filter { child ->
+                child != finishChild && ocrAllTimes(child.text).any { it !in evidenceTimes }
+            }
             return listOf(finishEvidence) + extras
         }
         val childTimes = independent.sumOf { ocrValidTimeCount(it.text) }
