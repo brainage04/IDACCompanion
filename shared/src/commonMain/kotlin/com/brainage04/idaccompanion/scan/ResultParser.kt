@@ -177,6 +177,18 @@ fun parseResult(text: String): ScanDraft {
     )
 }
 
+internal fun ocrLineScore(text: String): Int {
+    val line = nfkc(text.replace(seconds, "\"").replace(minutes, "'")).replace(spaces, " ").trim()
+    var score = 0
+    if (time.findAll(line).any { timeMs(it) != null }) score += 4
+    val labelled = goal.containsMatchIn(line) || timer.containsMatchIn(line) || section.containsMatchIn(line) ||
+        otherTime.containsMatchIn(line) || Field.entries.any { it.label.containsMatchIn(line) } ||
+        routeWord.containsMatchIn(line) || weatherWord.containsMatchIn(line)
+    if (labelled) score += 2
+    if (line.any { it in '\u3040'..'\u30ff' || it in '\u4e00'..'\u9fff' }) score += 1
+    return score
+}
+
 fun ScanDraft.courseId(catalog: Catalog): Int? {
     val course = nfkc(courseText)
     val location = normalizeSearch(course.split(routeSeparator, limit = 2).first().substringBefore('('))

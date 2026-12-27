@@ -23,19 +23,18 @@ import kotlinx.coroutines.withContext
 
 private const val CAPTURES_FOLDER = "captures"
 private const val MAX_PHOTO_BYTES = 32 * 1024 * 1024
-private const val CAPTURE_KEY = "photoCapture"
+internal const val CAPTURE_KEY = "photoCapture"
 private const val CHOOSE_PHOTO = 0
 private const val TAKE_PHOTO = 1
 
 class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker {
     private val results = Channel<suspend () -> ByteArray>(Channel.BUFFERED)
     override val photos: Flow<suspend () -> ByteArray> = results.receiveAsFlow()
-    private var pendingCapture = activity.savedStateRegistry.consumeRestoredStateForKey(CAPTURE_KEY)
-        ?.getString(CAPTURE_KEY)?.let(::File)
+    private var pendingCapture = restoredCapture(activity.savedStateRegistry.consumeRestoredStateForKey(CAPTURE_KEY))
 
     init {
         activity.savedStateRegistry.registerSavedStateProvider(CAPTURE_KEY) {
-            Bundle().apply { putString(CAPTURE_KEY, pendingCapture?.path) }
+            captureState(pendingCapture)
         }
     }
 
@@ -46,11 +45,7 @@ class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker 
     private val takePhoto = activity.registerForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val file = pendingCapture
         pendingCapture = null
-        when {
-            !saved -> file?.delete()
-            file == null -> results.trySend { throw PhotoException("The camera did not return a photo.") }
-            else -> results.trySend(fileReader(file))
-        }
+        captureOutcome(saved, file)?.let { results.trySend(it) }
     }
 
     override fun choose() {
@@ -81,8 +76,7 @@ class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker 
     }
 
     fun close() {
-        if (activity.isFinishing) pendingCapture?.delete()
-        pendingCapture = null
+        pendingCapture = closeCapture(pendingCapture, activity.isFinishing)
         results.close()
     }
 
@@ -120,13 +114,32 @@ class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker 
         }
     }
 
-    private fun fileReader(file: File): suspend () -> ByteArray = {
-        try {
-            readPhotoBytes { file.inputStream() }
-        } finally {
-            file.delete()
-        }
+}
+
+internal fun captureState(file: File?): Bundle = Bundle().apply { putString(CAPTURE_KEY, file?.path) }
+
+internal fun restoredCapture(state: Bundle?): File? = state?.getString(CAPTURE_KEY)?.let(::File)
+
+internal fun fileReader(file: File): suspend () -> ByteArray = {
+    try {
+        readPhotoBytes { file.inputStream() }
+    } finally {
+        file.delete()
     }
+}
+
+internal fun captureOutcome(saved: Boolean, file: File?): (suspend () -> ByteArray)? {
+    if (!saved) {
+        file?.delete()
+        return null
+    }
+    if (file == null) return { throw PhotoException("The camera did not return a photo.") }
+    return fileReader(file)
+}
+
+internal fun closeCapture(file: File?, finishing: Boolean): File? {
+    if (finishing) file?.delete()
+    return null
 }
 
 internal fun readLimitedPhoto(input: InputStream, maxBytes: Int = MAX_PHOTO_BYTES): ByteArray {

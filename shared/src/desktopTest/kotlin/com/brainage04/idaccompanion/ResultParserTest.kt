@@ -217,6 +217,28 @@ class ResultParserTest {
         val draft = parse(*lines.toTypedArray())
         assertEquals(146_052, draft.lapTimeMs)
         assertEquals(emptyList(), draft.sectionSplitsMs)
+
+        val onlyJapaneseValid = reconcileOcrLines(
+            listOf(OcrLine("3'21\"6Té", 0, 0, 200, 20)),
+            listOf(OcrLine("ゴールタイム 3'21\"558", 1, 1, 199, 19)),
+        )
+        assertEquals(listOf("ゴールタイム 3'21\"558"), onlyJapaneseValid)
+        assertEquals(201_558, parse(*onlyJapaneseValid.toTypedArray()).lapTimeMs)
+
+        val japaneseSectionLabels = reconcileOcrLines(
+            listOf(
+                OcrLine("1'02\"123", 0, 40, 200, 60),
+                OcrLine("2'03\"456", 0, 70, 200, 90),
+            ),
+            listOf(
+                OcrLine("セクション1 1'02\"123", 0, 40, 260, 60),
+                OcrLine("セクション2 2'03\"456", 0, 70, 260, 90),
+                OcrLine("ゴールタイム 3'21\"6Té", 0, 100, 260, 120),
+            ),
+        )
+        val sectioned = parse(*japaneseSectionLabels.toTypedArray())
+        assertNull(sectioned.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), sectioned.sectionSplitsMs)
     }
 
     @Test

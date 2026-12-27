@@ -7,6 +7,8 @@ import com.brainage04.idaccompanion.platform.PhotoException
 import java.io.ByteArrayInputStream
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import kotlinx.coroutines.flow.first
@@ -42,5 +44,40 @@ class AndroidPhotoPickerTest {
         }
         assertTrue(error?.message.orEmpty().contains("Share a photo"))
         picker.close()
+    }
+
+    @Test
+    fun `camera cancellation deletes the capture and a missing file reports the camera failure`() {
+        val file = File.createTempFile("capture", ".jpg").apply { writeBytes(byteArrayOf(1)) }
+        assertNull(captureOutcome(saved = false, file))
+        assertFalse(file.exists())
+        val missing = captureOutcome(saved = true, null)
+        val failure = try {
+            runBlocking { missing?.invoke() }
+            null
+        } catch (e: PhotoException) {
+            e
+        }
+        assertTrue(failure?.message.orEmpty().contains("camera did not return a photo"))
+    }
+
+    @Test
+    fun `pending capture state round-trips and finishing cleanup deletes the file`() {
+        val file = File.createTempFile("capture", ".jpg").apply { writeBytes(byteArrayOf(1, 2)) }
+        assertEquals(file, restoredCapture(captureState(file)))
+        assertNull(restoredCapture(captureState(null)))
+
+        val reader = captureOutcome(saved = true, file)
+        assertEquals(2, runBlocking { reader?.invoke()?.size })
+        assertFalse(file.exists())
+
+        val finishing = File.createTempFile("capture", ".jpg").apply { writeBytes(byteArrayOf(1)) }
+        assertNull(closeCapture(finishing, finishing = true))
+        assertFalse(finishing.exists())
+
+        val kept = File.createTempFile("capture", ".jpg").apply { writeBytes(byteArrayOf(1)) }
+        assertNull(closeCapture(kept, finishing = false))
+        assertTrue(kept.exists())
+        kept.delete()
     }
 }
