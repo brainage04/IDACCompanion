@@ -51,7 +51,7 @@ compose.desktop {
             packageName = "IDACCompanion"
             packageVersion = "1.0.0"
             linux {
-                iconFile.set(layout.projectDirectory.file("src/main/resources/idac-icon.png"))
+                iconFile.set(layout.projectDirectory.file("src/main/resources/icon.png"))
                 appCategory = "Game"
             }
         }

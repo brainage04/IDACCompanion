@@ -27,7 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.system.exitProcess
 
-private const val ICON_RESOURCE = "idac-icon.png"
+private const val ICON_RESOURCE = "icon.png"
 private const val X11_TOOLKIT = "sun.awt.X11.XToolkit"
 
 /** The window class the X11 taskbar and `StartupWMClass` in the .desktop file match on. */
