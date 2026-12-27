@@ -67,13 +67,17 @@ class GarageController(
     fun reload() {
         if (!loaded) return
         scope.launch {
-            try {
-                garage = repository.load()
+            val changed = try {
+                val loaded = repository.load()
+                val differs = loaded != garage
+                garage = loaded
                 problem = null
+                differs
             } catch (e: GarageUnreadableException) {
                 problem = e.message
+                true
             }
-            refreshGaps()
+            if (changed) refreshGaps()
         }
     }
 

@@ -21,6 +21,8 @@ class ResultParserTest {
     private fun carIdByName(name: String): Int =
         constJson.car.first { it.name.trim().replace(Regex("\\s+"), " ") == name }.id
 
+    private fun scanCarCode(text: String): String? = Regex("""\(([A-Z0-9-]{2,7})\)""").find(text)?.groupValues?.get(1)
+
     @Test
     fun officialWinResultScreenParsesItsFields() {
         val lines = listOf(
@@ -509,6 +511,41 @@ class ResultParserTest {
         val missingCourse = parseResult("COURSE:\nCAR: SPRINTER TRUENO GT-APEX (AE86)\nUNRELATED")
         assertEquals("", missingCourse.courseText)
         assertTrue(missingCourse.carText.contains("AE86"))
+
+        for ((text, expected) in listOf(
+            "BEST TIME\n2:15.001 +0:01.234\nGoal Time 2:26.052" to 146_052,
+            "BEST TIME\n2:15.001 +0:01.234\nGoal Time 2'26\"6Té" to null,
+        )) {
+            val headingGap = parseResult(text)
+            assertEquals(expected, headingGap.lapTimeMs, text)
+            assertTrue(headingGap.sectionSplitsMs.isEmpty(), text)
+        }
+        for ((primary, secondary) in listOf(
+            listOf(OcrLine("BEST LAP TIME 2:15.00?", 0, 0, 220, 20)) to listOf(OcrLine("2:15.001", 0, 0, 100, 20)),
+            listOf(OcrLine("2:15.001", 0, 0, 100, 20)) to listOf(OcrLine("BEST LAP TIME 2:15.00?", 0, 0, 220, 20)),
+        )) {
+            val damagedCompare = reconcileOcrLines(primary, secondary)
+            val damagedDraft = parse(*damagedCompare.toTypedArray(), "Goal Time 2:26.052")
+            assertEquals(146_052, damagedDraft.lapTimeMs)
+            assertTrue(damagedDraft.sectionSplitsMs.isEmpty())
+        }
+        val labelledCourseAndTime = parseResult("COURSE: 秋名／下り 3'21\"558")
+        assertEquals(courseIdByName("秋名／下り"), labelledCourseAndTime.courseId(catalog))
+        assertEquals(201_558, labelledCourseAndTime.lapTimeMs)
+
+        for (car in catalog.entries.filter { it.kind == com.brainage04.idaccompanion.catalog.EntryKind.Car }) {
+            assertEquals(car.id, ScanDraft(carText = car.title).carId(catalog), car.title)
+        }
+        for (title in listOf("IMPREZA WRX STI (GDBF)", "IMPREZA WRX STi (GDBA)", "STI S207 NBR CHALLENGE PACKAGE (VAB)", "SILVIA K's (S13)")) {
+            assertNotNull(parseResult(title).carId(catalog), title)
+        }
+        assertEquals("GDBF", scanCarCode("IMPREZA WRX STI (GDBF)"))
+        assertEquals("SS5", parseResult("走り屋グレード SS5").grade)
+        assertEquals("XX1", parseResult("走り屋グレード XX1").grade)
+        val twoLetterBadge = parseResult("セガ2 SS5")
+        assertEquals("セガ2", twoLetterBadge.driverName)
+        assertEquals("SS5", twoLetterBadge.grade)
+        assertEquals("AE86", parseResult("SS5\nAE86").carText)
 
         val signedGap = reconcileOcrLines(
             listOf(OcrLine("2:26.052", 0, 0, 100, 20), OcrLine("0:01.234", 0, 30, 100, 50)),

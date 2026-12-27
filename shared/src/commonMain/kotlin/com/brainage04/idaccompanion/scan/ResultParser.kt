@@ -52,9 +52,9 @@ private val goal = Regex("""ゴール|\b(?:goal|lap|total)\s*time\b""", RegexOpt
 private val timer = Regex("""タイム|\btime\b""", RegexOption.IGNORE_CASE)
 private val section = Regex("""セクション|\b(?:sections?|splits?)\s*\d*\b""", RegexOption.IGNORE_CASE)
 private val otherTime = Regex("""自己ベスト|ベストタイム|\b(?:best|record|gap|ghost)\b""", RegexOption.IGNORE_CASE)
-private val gradeToken = Regex("""(?<![\p{L}\d])[A-Za-z]\d(?![\p{L}\d])""")
-private val carCode = Regex("""\(([a-zA-Z0-9-]*\d[a-zA-Z0-9-]*)\)""")
-private val standaloneCode = Regex("""[A-Z]{2,}\d+[A-Z0-9]*""")
+private val gradeToken = Regex("""(?<![\p{L}\d])[A-Za-z]{1,2}\d(?![\p{L}\d])""")
+private val carCode = Regex("""\(([A-Z0-9-]{2,7})\)""")
+private val standaloneCode = Regex("""[A-Z]{1,2}[0-9]{2,}[A-Z0-9]*|[A-Z]{3,4}""")
 private val routeSeparator = Regex("""\s*(?:/|・|–|—)\s*|\s+-\s+""")
 private val weatherWord = Regex("""晴れ?|雪|雨|\b(?:clear|sunny|snowy?|rainy?)\b""", RegexOption.IGNORE_CASE)
 private val routeWord = Regex("""[左右](?:回|周|まわ)り|下り|上り|往路|復路|順走|逆走|\b(?:(?:left|right)(?: loop)?|downhill|uphill|outbound|return|forward|reverse)\b""", RegexOption.IGNORE_CASE)
@@ -109,10 +109,11 @@ private fun fields(lines: List<String>): Map<Field, String> = buildMap {
                 field.inlineMarker.find(line)?.takeIf { it.range.first >= cursor }?.let { field to it }
             }.minByOrNull { it.second.range.first }
             val end = next?.second?.range?.first ?: line.length
-            val value = line.substring(cursor, end).trim()
+            val rawValue = line.substring(cursor, end).trim()
+            val value = if (current == Field.Course) rawValue.replace(time, "").trim() else rawValue
             if (value.isEmpty()) {
                 if (next == null) pending = current
-            } else if (!time.containsMatchIn(value) && !timer.containsMatchIn(value)) {
+            } else if (current == Field.Course || (!time.containsMatchIn(value) && !timer.containsMatchIn(value))) {
                 put(current, value)
             }
             if (next == null) break
@@ -192,6 +193,8 @@ private fun times(lines: List<String>): List<Reading> = buildList {
             section.containsMatchIn(line) && !finish -> sectionHeading = line
         }
         if (hasTime && finish) sectionHeading = null
+        val previousHeading = !time.containsMatchIn(previous) && ocrIsExcludedLabel(previous)
+        var consumedPreviousHeading = false
         for (mark in tokenMarks(line)) {
             if (mark.excluded) continue
             val tokenLabel = if (mark.marked) {
@@ -200,6 +203,10 @@ private fun times(lines: List<String>): List<Reading> = buildList {
                 val inherited = when {
                     sectionHeading != null -> sectionHeading
                     time.matches(line) && !time.containsMatchIn(previous) -> previous
+                    previousHeading && !consumedPreviousHeading -> {
+                        consumedPreviousHeading = true
+                        previous
+                    }
                     else -> ""
                 }
                 if (ocrIsExcludedLabel(inherited)) continue
@@ -312,9 +319,10 @@ internal fun ocrValidTimeCount(text: String): Int {
 
 internal fun ocrLineLabel(text: String): String? {
     val line = normalizeOcrLine(text)
-    goal.find(line)?.let { return it.value }
-    section.find(line)?.let { return it.value }
-    otherTime.find(line)?.let { return it.value }
+    val lineMarkers = markers(line)
+    lineMarkers.firstOrNull { it.kind == MARKER_GOAL }?.let { return it.text }
+    lineMarkers.firstOrNull { it.kind == MARKER_OTHER }?.let { return it.text }
+    lineMarkers.firstOrNull { it.kind == MARKER_SECTION }?.let { return it.text }
     timer.find(line)?.let { return it.value }
     Field.entries.firstNotNullOfOrNull { it.label.find(line)?.value }?.let { return it }
     routeWord.find(line)?.let { return it.value }
@@ -352,7 +360,7 @@ fun ScanDraft.courseId(catalog: Catalog): Int? {
 fun ScanDraft.carId(catalog: Catalog): Int? {
     val name = normalizeSearch(carText)
     if (name.isEmpty()) return null
-    val code = carCode.find(name)?.groupValues?.get(1) ?: name
+    val code = carCode.find(carText)?.groupValues?.get(1)?.let(::normalizeSearch) ?: name
     val cars = catalog.search(CatalogFilter(code, EntryKind.Car))
     val exact = cars.firstOrNull { normalizeSearch(it.title) == name }
     if (exact != null) return exact.id
