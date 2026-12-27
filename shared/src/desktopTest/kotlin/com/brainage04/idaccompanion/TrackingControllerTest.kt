@@ -18,6 +18,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -209,21 +210,34 @@ class TrackingControllerTest {
     @Test
     fun `a failed results write keeps the earlier comparison and retry persists the new one`() = runTest {
         var writable = true
+        var updated = false
+        val base = RecordedFetcher(sampleFiles())
+        val changed = """{"calcDate":"2026/12/21","records":[{"name":"Player1","rank":"1","record":"3:04.000","shopname":"","carname":"FD3S"}]}"""
+        val fetcher = object : Fetcher {
+            override suspend fun get(url: String): FetchResult {
+                if (updated && url.endsWith("ta_course-12_area-all_car-all.json")) return FetchResult(200, changed.encodeToByteArray())
+                return base.get(url)
+            }
+        }
         val store = object : TextStore by results {
             override suspend fun write(text: String) {
                 if (!writable) throw java.io.IOException("disk full")
                 results.write(text)
             }
         }
-        val crew = TrackingController(this, SegaApi(recorded), profiles, store) { "2026-12-27" }
+        val api = SegaApi(fetcher)
+        val crew = TrackingController(this, api, profiles, store) { "2026-12-27" }
         crew.start()
         advanceUntilIdle()
         crew.addFriend(Friend("Player1"))
         advanceUntilIdle()
         val previous = crew.hits.single()
+        assertEquals(185_045, previous.timeMs)
         assertEquals(1, results.writes)
 
         writable = false
+        updated = true
+        api.clearCache()
         crew.refresh()
         advanceUntilIdle()
         assertEquals(previous, crew.hits.single())
@@ -235,12 +249,76 @@ class TrackingControllerTest {
         crew.retry()
         advanceUntilIdle()
         assertNull(crew.problem)
-        assertEquals(previous, crew.hits.single())
+        assertEquals(184_000, crew.hits.single().timeMs)
         assertEquals(2, results.writes)
-        val restart = TrackingController(this, SegaApi(recorded), profiles, store) { "2026-12-27" }
+        val restart = TrackingController(this, SegaApi(SwitchFetcher(base, online = false)), profiles, store) { "2026-12-27" }
         restart.start()
         advanceUntilIdle()
-        assertEquals(previous, restart.hits.single())
+        assertEquals(184_000, restart.hits.single().timeMs)
+    }
+
+    @Test
+    fun `a roster changed during a scan discards the old scan and rescans for the new roster`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val base = RecordedFetcher(sampleFiles())
+        var hold = true
+        val fetcher = object : Fetcher {
+            override suspend fun get(url: String): FetchResult {
+                if (hold && url.endsWith("ta_course-12_area-all_car-all.json")) gate.await()
+                return base.get(url)
+            }
+        }
+        val crew = TrackingController(this, SegaApi(fetcher), profiles, results) { "2026-12-27" }
+        crew.start()
+        advanceUntilIdle()
+        crew.addFriend(Friend("Player1"))
+        advanceUntilIdle()
+        assertTrue(crew.scanning)
+        crew.addFriend(Friend("Player2"))
+        advanceUntilIdle()
+        assertEquals(2, crew.settings.friends.size)
+        hold = false
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(crew.scanning)
+        assertNull(crew.problem)
+        assertEquals(2, crew.hits.size)
+        assertEquals(setOf("friend:0", "friend:1"), crew.hits.map { it.driverId }.toSet())
+        val saved = results.text.orEmpty()
+        assertTrue(saved.contains("Player2"))
+        assertTrue(saved.contains("friend:1"))
+    }
+
+    @Test
+    fun `removing the last driver during a failing scan clears the error and retry`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val base = RecordedFetcher(sampleFiles())
+        var hold = true
+        val fetcher = object : Fetcher {
+            override suspend fun get(url: String): FetchResult {
+                if (hold && url.endsWith("ta_course-12_area-all_car-all.json")) {
+                    gate.await()
+                    return FetchResult(503, ByteArray(0))
+                }
+                return base.get(url)
+            }
+        }
+        val crew = TrackingController(this, SegaApi(fetcher), profiles, results) { "2026-12-27" }
+        crew.start()
+        advanceUntilIdle()
+        crew.addFriend(Friend("Player1"))
+        advanceUntilIdle()
+        assertTrue(crew.scanning)
+        crew.removeFriend(0)
+        advanceUntilIdle()
+        assertFalse(crew.hasDrivers)
+        hold = false
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(crew.scanning)
+        assertNull(crew.problem)
+        assertFalse(crew.canRefresh)
+        assertTrue(crew.hits.isEmpty())
     }
 
     @Test

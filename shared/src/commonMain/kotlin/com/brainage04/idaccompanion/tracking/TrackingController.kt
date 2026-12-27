@@ -127,15 +127,11 @@ class TrackingController(
         progress = Progress(0, 0)
         val roster = settings
         scope.launch {
-            var rescan = false
             try {
                 val data = attempt("Could not load SEGA’s course list.") { api.const() } ?: return@launch
                 courses = data
                 val found = attempt("Could not load SEGA’s leaderboards.") { scanBoards(data, roster) } ?: return@launch
-                if (roster != settings) {
-                    rescan = true
-                    return@launch
-                }
+                if (roster != settings) return@launch
                 val completed = Scan(roster, today(), found)
                 attempt("Could not save your times.") {
                     results.write(Json.encodeToString(Scan.serializer(), completed))
@@ -143,7 +139,9 @@ class TrackingController(
                 }
             } finally {
                 scanning = false
-                if (rescan && loaded && hasDrivers && pendingEdits == 0) refresh()
+                if (roster != settings) {
+                    if (hasDrivers && pendingEdits == 0) refresh() else problem = null
+                }
             }
         }
     }
