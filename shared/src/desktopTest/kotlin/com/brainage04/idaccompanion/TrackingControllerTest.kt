@@ -617,6 +617,8 @@ class TrackingControllerTest {
             }
 
             override suspend fun write(key: String, bytes: ByteArray, savedAtMs: Long) = Unit
+            override suspend fun delete(key: String) = Unit
+            override suspend fun keys(): List<String> = emptyList()
         }
         val recorded = RecordedFetcher(sampleFiles())
         val api = SegaApi(recorded, disk = disk, now = { 1_800_000_000_000L })
@@ -643,6 +645,8 @@ class TrackingControllerTest {
             }
 
             override suspend fun write(key: String, bytes: ByteArray, savedAtMs: Long) = Unit
+            override suspend fun delete(key: String) = Unit
+            override suspend fun keys(): List<String> = emptyList()
         }
         val api = SegaApi(RecordedFetcher(sampleFiles()), disk = disk)
         api.const()
