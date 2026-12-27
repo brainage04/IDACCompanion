@@ -49,7 +49,7 @@ private object OcrResources {
         sha256Bytes(TESSDATA_FILES.joinToString("") { bundleDigests.getValue(it) }.encodeToByteArray()).take(16)
     }
 
-    private val directory: File get() = File(tessdataDirectory(), "idac-companion/tessdata/$bundleId")
+    private val directory: File get() = File(tessdataDirectory(), bundleId)
 
     fun ensure(): File {
         val directory = directory

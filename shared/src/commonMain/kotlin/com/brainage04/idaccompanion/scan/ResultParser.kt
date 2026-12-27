@@ -266,14 +266,18 @@ private fun times(lines: List<String>): List<Reading> = buildList {
         if (hasTime && finish) sectionHeading = null
         val previousHeading = previous.isNotBlank() && !time.containsMatchIn(previous) && damagedTime.find(previous) == null &&
             (markers(previous).isNotEmpty() || timerHeading.matches(previous))
+        val lineMarkers = markers(line)
         var consumedPreviousHeading = false
         for (mark in tokenMarks(line)) {
             if (mark.excluded) {
                 if (previousHeading && !consumedPreviousHeading && ocrIsExcludedLabel(previous)) consumedPreviousHeading = true
                 continue
             }
+            val sectionInline = !finish && lineMarkers.any { it.kind == MARKER_SECTION && it.start < mark.start }
             val tokenLabel = if (mark.marked) {
                 mark.label
+            } else if (sectionInline) {
+                line
             } else {
                 val prefix = line.substring(0, mark.start)
                 val damagedPrefix = damagedTime.containsMatchIn(prefix) && !time.containsMatchIn(prefix)

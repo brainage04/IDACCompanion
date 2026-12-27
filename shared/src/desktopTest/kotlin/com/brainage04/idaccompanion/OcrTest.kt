@@ -60,6 +60,8 @@ class OcrTest {
             val first = parseResult(recognizeText(renderResultScreen()).joinToString("\n"))
             assertEquals(201_558, first.lapTimeMs)
             val model = cacheRoot.walkTopDown().first { it.name == "jpn.traineddata" }
+            assertEquals(File(cacheRoot, "idac-companion/tessdata"), model.parentFile.parentFile)
+            assertTrue(!File(cacheRoot, "idac-companion/tessdata/idac-companion").exists())
             val goodSize = model.length()
             model.writeBytes(byteArrayOf(1, 2, 3, 4))
             val second = parseResult(recognizeText(renderResultScreen()).joinToString("\n"))

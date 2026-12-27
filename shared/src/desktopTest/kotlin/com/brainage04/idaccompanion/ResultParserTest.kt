@@ -602,9 +602,15 @@ class ResultParserTest {
     val spanningFinishDraft = parse(*spanningFinish.toTypedArray())
     assertEquals(201_558, spanningFinishDraft.lapTimeMs)
     assertEquals(listOf(62_123), spanningFinishDraft.sectionSplitsMs)
-    val finishThenSection = parseResult("Goal Time\n3:21.558 SECTION1 1:02.123")
-    assertEquals(201_558, finishThenSection.lapTimeMs)
-    assertEquals(listOf(62_123), finishThenSection.sectionSplitsMs)
+        val finishThenSection = parseResult("Goal Time\n3:21.558 SECTION1 1:02.123")
+        assertEquals(201_558, finishThenSection.lapTimeMs)
+        assertEquals(listOf(62_123), finishThenSection.sectionSplitsMs)
+        val inlineSectionTwoSplits = parseResult("セクションタイム 1'02\"123 2'03\"456")
+        assertNull(inlineSectionTwoSplits.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456), inlineSectionTwoSplits.sectionSplitsMs)
+        val inlineSectionNextLine = parseResult("SECTION 1'02\"123 2'03\"456\n3'04\"789")
+        assertNull(inlineSectionNextLine.lapTimeMs)
+        assertEquals(listOf(62_123, 123_456, 184_789), inlineSectionNextLine.sectionSplitsMs)
     for (finishLabel in listOf("Goal Time", "TIME", "タイム")) {
         for ((primary, secondary) in listOf(
             listOf(OcrLine("3'21\"556", 0, 0, 120, 20), OcrLine("1'02\"123", 0, 30, 120, 50)) to
