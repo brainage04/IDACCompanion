@@ -26,7 +26,28 @@ data class ScanDraft(
 private val spaces = Regex("""\s+""")
 private val minutes = Regex("[’‘´′]")
 private val seconds = Regex("[“”″]")
-private val time = Regex("""(?<!\d)\d{1,2}\s*[:']\s*\d{2}\s*[."]\s*\d{3}(?!\d)""")
+private val time = Regex("""(?<![\dOoIlSsZz])([0-9OoIlSsZz]{1,2})\s*[:']?\s*([0-9OoIlSsZz]{2})\s*[."]\s*([0-9OoIlSsZz]{3})(?![\dOoIlSsZz])""")
+private const val SECONDS_PER_MINUTE = 60
+private const val MS_PER_SECOND = 1000
+private const val MS_PER_MINUTE = 60 * MS_PER_SECOND
+
+private fun ocrDigits(raw: String) = raw.map {
+    when (it) {
+        'O', 'o' -> '0'
+        'I', 'l' -> '1'
+        'S', 's' -> '5'
+        'Z', 'z' -> '2'
+        else -> it
+    }
+}.joinToString("")
+
+private fun timeMs(match: MatchResult): Int? {
+    val minutes = ocrDigits(match.groupValues[1]).toIntOrNull() ?: return null
+    val seconds = ocrDigits(match.groupValues[2]).toIntOrNull() ?: return null
+    val millis = ocrDigits(match.groupValues[3]).toIntOrNull() ?: return null
+    if (minutes > 59 || seconds >= SECONDS_PER_MINUTE) return null
+    return minutes * MS_PER_MINUTE + seconds * MS_PER_SECOND + millis
+}
 private val goal = Regex("""ゴール|\b(?:goal|lap|total)\s*time\b""", RegexOption.IGNORE_CASE)
 private val timer = Regex("""タイム|\btime\b""", RegexOption.IGNORE_CASE)
 private val section = Regex("""セクション|\b(?:sections?|splits?)\b""", RegexOption.IGNORE_CASE)
@@ -104,7 +125,7 @@ private fun times(lines: List<String>): List<Reading> = buildList {
         for (match in time.findAll(line)) {
             val sign = line.substring(0, match.range.first).trimEnd().lastOrNull()
             if (sign != null && sign in "+-±−") continue
-            LapTime.parse(match.value)?.let { add(Reading(it, label)) }
+            timeMs(match)?.let { add(Reading(it, label)) }
         }
     }
 }

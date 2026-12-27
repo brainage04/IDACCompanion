@@ -6,7 +6,9 @@ import android.graphics.Matrix
 import androidx.exifinterface.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer as MlKitTextRecognizer
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.ByteArrayInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,15 +30,22 @@ suspend fun recognizeText(bytes: ByteArray): List<String> {
         throw PhotoException("That photo could not be opened.", e)
     }
     return try {
-        TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()).use { recognizer ->
-            val result = recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
-            result.textBlocks.flatMap { block -> block.lines.map { line -> line.text } }
-        }
+        val image = InputImage.fromBitmap(bitmap, 0)
+        val lines = linkedSetOf<String>()
+        lines.addAll(readLines(image, TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)))
+        lines.addAll(readLines(image, TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())))
+        lines.toList()
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         throw PhotoException("Text could not be read from that photo. Try a clearer photo.", e)
     }
+}
+
+private suspend fun readLines(image: InputImage, client: MlKitTextRecognizer): List<String> = try {
+    client.process(image).await().textBlocks.flatMap { block -> block.lines.map { line -> line.text } }
+} finally {
+    client.close()
 }
 
 private fun decodeBitmap(bytes: ByteArray): Bitmap {

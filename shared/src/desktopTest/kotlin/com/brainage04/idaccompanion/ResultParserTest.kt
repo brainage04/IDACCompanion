@@ -60,6 +60,9 @@ class ResultParserTest {
             "TIME: 1:02.003" to 62_003,
             "ゴール\n3'21\"558" to 201_558,
             "3'21\"558" to 201_558,
+            "Goal Time 226\"O52" to 146_052,
+            "Goal Time 2'26\"052" to 146_052,
+            "Goal Time 3'12\"4S8" to 192_458,
         )
         for ((text, expected) in cases) {
             assertEquals(expected, parseResult(text).lapTimeMs, text)

@@ -37,6 +37,7 @@ kotlin {
         }
         getByName("androidMain").dependencies {
             implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
+            implementation("com.google.mlkit:text-recognition:16.0.1")
             implementation("androidx.exifinterface:exifinterface:1.4.1")
             implementation(libs.coroutines.play.services)
         }
