@@ -672,6 +672,36 @@ class ResultParserTest {
     val timeAttackOnly = parseResult("TIME ATTACK 2'26\"052")
     assertEquals(146_052, timeAttackOnly.lapTimeMs)
     assertTrue(timeAttackOnly.sectionSplitsMs.isEmpty())
+    val timeOver = parseResult("TIME OVER 2'26\"052")
+    assertEquals(146_052, timeOver.lapTimeMs)
+    assertTrue(timeOver.sectionSplitsMs.isEmpty())
+    val timeAttackSecondLabel = parseResult("TIME ATTACK TIME: 2'26\"6Té\n1'02\"123")
+    assertNull(timeAttackSecondLabel.lapTimeMs)
+    assertEquals(listOf(62_123), timeAttackSecondLabel.sectionSplitsMs)
+    val timeAttackSecondValid = parseResult("TIME ATTACK TIME: 2'26\"052")
+    assertEquals(146_052, timeAttackSecondValid.lapTimeMs)
+    assertTrue(timeAttackSecondValid.sectionSplitsMs.isEmpty())
+    val attackLabelReconcile = reconcileOcrLines(
+        listOf(OcrLine("1'02\"123", 0, 0, 200, 20)),
+        listOf(OcrLine("TIME ATTACK 1'02\"1Té", 0, 0, 260, 20)),
+    )
+    val attackDraft = parse(*attackLabelReconcile.toTypedArray(), "Goal Time 2'26\"6Té")
+    assertNull(attackDraft.lapTimeMs)
+    assertEquals(listOf(62_123), attackDraft.sectionSplitsMs)
+    val attackEvidence = reconcileOcrLines(
+        listOf(OcrLine("TIME ATTACK 1'02\"123", 0, 0, 200, 20), OcrLine("2'03\"456", 0, 30, 120, 50)),
+        listOf(OcrLine("Goal Time 2'26\"6Té 1'02\"123 2'03\"456", 0, 0, 300, 50)),
+    )
+    val attackEvidenceDraft = parse(*attackEvidence.toTypedArray())
+    assertNull(attackEvidenceDraft.lapTimeMs)
+    assertEquals(listOf(62_123, 123_456), attackEvidenceDraft.sectionSplitsMs)
+    val croppedMergeLabel = reconcileOcrLines(
+        listOf(OcrLine("Goal Time 2'26\"6Té", 0, 0, 200, 20)),
+        listOf(OcrLine("1'02\"123 2'26\"6Té", 0, 0, 260, 20)),
+    )
+    val croppedMergeDraft = parse(*croppedMergeLabel.toTypedArray())
+    assertNull(croppedMergeDraft.lapTimeMs)
+    assertEquals(listOf(62_123), croppedMergeDraft.sectionSplitsMs)
     val timeAttackInlineCropped = parseResult("TIME ATTACK 1'02\"123\nGoal Time 2'26\"6Té")
     assertNull(timeAttackInlineCropped.lapTimeMs)
     assertEquals(listOf(62_123), timeAttackInlineCropped.sectionSplitsMs)

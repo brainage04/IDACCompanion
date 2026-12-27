@@ -199,16 +199,26 @@ private val timerSeparator = Regex("""^\s*[:|]?\s*$""")
 
 internal fun ocrLineHasFinishEvidence(text: String): Boolean = finishLine(normalizeOcrLine(text))
 
+private fun timerAttached(line: String): Pair<String, Int?>? {
+    for (label in timer.findAll(line)) {
+        var index = label.range.last + 1
+        while (index < line.length && (line[index].isWhitespace() || line[index] == ':' || line[index] == '|')) index++
+        if (index >= line.length) continue
+        val tail = line.substring(index)
+        val valid = time.find(tail)
+        if (valid != null && valid.range.first == 0) return label.value to timeMs(valid)
+        if (damagedTime.find(tail)?.range?.first == 0) return label.value to null
+    }
+    return null
+}
+
 internal fun ocrFinishTime(text: String): Int? {
     val line = normalizeOcrLine(text)
     val marks = tokenMarks(line).filterNot { it.excluded }
     marks.firstOrNull { goal.containsMatchIn(it.label) }?.ms?.let { return it }
     marks.firstOrNull { timer.containsMatchIn(it.label) && finishLine(line) }?.ms?.let { return it }
     if (section.containsMatchIn(line) || otherTime.containsMatchIn(line) || goal.containsMatchIn(line)) return null
-    val label = timer.findAll(line).firstOrNull() ?: return null
-    return time.findAll(line).firstOrNull { match ->
-        match.range.first > label.range.last && timerSeparator.matches(line.substring(label.range.last + 1, match.range.first))
-    }?.let { timeMs(it) }
+    return timerAttached(line)?.second
 }
 
 internal fun ocrLabelTimeToken(text: String, label: String, ms: Int): String? {
@@ -218,16 +228,12 @@ internal fun ocrLabelTimeToken(text: String, label: String, ms: Int): String? {
     return line.substring(0, match.range.first) + "$label " + line.substring(match.range.first)
 }
 
-private val timerAttached = Regex("""^\s*[:|]?\s*[0-9OoIlSsZz]""")
-
 private fun finishLine(line: String): Boolean {
     val lineMarkers = markers(line)
     if (lineMarkers.any { it.kind == MARKER_GOAL }) return true
     if (section.containsMatchIn(line) || otherTime.containsMatchIn(line)) return false
     if (timerHeading.matches(line)) return true
-    val label = timer.find(line) ?: return false
-    if (!timerAttached.containsMatchIn(line.substring(label.range.last + 1))) return false
-    return damagedTime.containsMatchIn(line) || ocrFinishTime(line) != null
+    return timerAttached(line) != null
 }
 
 private fun times(lines: List<String>): List<Reading> = buildList {
@@ -412,7 +418,7 @@ internal fun ocrLineLabel(text: String): String? {
     lineMarkers.firstOrNull { it.kind == MARKER_GOAL }?.let { return it.text }
     lineMarkers.firstOrNull { it.kind == MARKER_OTHER }?.let { return it.text }
     lineMarkers.firstOrNull { it.kind == MARKER_SECTION }?.let { return it.text }
-    timer.find(line)?.let { return it.value }
+    if (finishLine(line)) timer.find(line)?.let { return it.value }
     Field.entries.firstNotNullOfOrNull { it.label.find(line)?.value }?.let { return it }
     routeWord.find(line)?.let { return it.value }
     weatherWord.find(line)?.let { return it.value }
