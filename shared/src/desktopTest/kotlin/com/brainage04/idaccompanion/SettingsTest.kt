@@ -6,6 +6,7 @@ import androidx.compose.ui.input.key.Key
 import com.brainage04.idaccompanion.app.SettingsController
 import com.brainage04.idaccompanion.app.Zoom
 import com.brainage04.idaccompanion.domain.DisplayLanguage
+import com.brainage04.idaccompanion.platform.TextStore
 import com.brainage04.idaccompanion.ui.Shortcut
 import com.brainage04.idaccompanion.ui.shortcutFor
 import kotlin.test.Test
@@ -14,6 +15,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 
@@ -58,6 +61,36 @@ class SettingsTest {
         advanceUntilIdle()
         assertEquals(DisplayLanguage.Japanese, second.language)
         assertEquals(Zoom.MAX, second.zoom)
+    }
+
+    @Test
+    fun `a slow language save cannot roll back the next zoom edit`() = runTest {
+        val memory = MemoryStore()
+        val release = CompletableDeferred<Unit>()
+        var first = true
+        val store = object : TextStore by memory {
+            override suspend fun write(text: String) {
+                if (first) {
+                    first = false
+                    release.await()
+                }
+                memory.write(text)
+            }
+        }
+        val settings = SettingsController(this, store)
+        settings.start()
+        advanceUntilIdle()
+        settings.selectLanguage(DisplayLanguage.English)
+        runCurrent()
+        settings.updateZoom(1.5f)
+        runCurrent()
+        release.complete(Unit)
+        advanceUntilIdle()
+        val reopened = SettingsController(this, memory)
+        reopened.start()
+        advanceUntilIdle()
+        assertEquals(DisplayLanguage.English, reopened.language)
+        assertEquals(1.5f, reopened.zoom)
     }
 
     @Test

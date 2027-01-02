@@ -247,6 +247,17 @@ class NavigationTest {
     }
 
     @Test
+    fun `malformed catalog selections do not open a different entry or break startup`() = runTest {
+        for (spec in listOf("car", "car:abc", "course:12:1", "unknown:12", "course:2147483648")) {
+            val app = app(LaunchOptions(tab = Tab.Catalog, catalogSelect = spec))
+            assertNull(app.catalogScreen.selected, spec)
+            assertFalse(app.canGoBack)
+        }
+        val valid = app(LaunchOptions(tab = Tab.Catalog, catalogSelect = "course:12"))
+        assertEquals(assertNotNull(catalog.find(EntryKind.Course, 12)).key, valid.catalogScreen.selected?.key)
+    }
+
+    @Test
     fun `launch options reach the filters without adding a stop`() = runTest {
         val app = app(LaunchOptions(rankingsCourseId = 48, rankingsEvents = true))
         assertEquals(48, app.rankings.courseId)

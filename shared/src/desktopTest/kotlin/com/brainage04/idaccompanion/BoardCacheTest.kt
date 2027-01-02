@@ -6,6 +6,7 @@ import com.brainage04.idaccompanion.app.BoardLoader
 import com.brainage04.idaccompanion.app.LaunchOptions
 import com.brainage04.idaccompanion.app.Loadable
 import com.brainage04.idaccompanion.app.RankingsController
+import com.brainage04.idaccompanion.platform.BlobStore
 import com.brainage04.idaccompanion.platform.StoredBlob
 import com.brainage04.idaccompanion.sega.RankingQuery
 import com.brainage04.idaccompanion.sega.SegaApi
@@ -20,6 +21,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -58,6 +61,31 @@ class BoardCacheTest {
         assertTrue(cached.fresh)
         restarted.board(akina)
         assertTrue(second.requests.isEmpty(), "a fresh saved copy is the answer")
+    }
+
+    @Test
+    fun `a slow disk read cannot undo a forced network refresh`() = runTest {
+        val files = MemoryBlobStore()
+        val clock = FakeClock()
+        files.files[boardFile] = StoredBlob(boardJson.encodeToByteArray(), clock.nowMs - 1.days.inWholeMilliseconds)
+        val release = CompletableDeferred<Unit>()
+        val disk = object : BlobStore by files {
+            override suspend fun read(key: String): StoredBlob? {
+                val snapshot = files.read(key)
+                release.await()
+                return snapshot
+            }
+        }
+        val fetcher = RecordedFetcher(sampleFiles())
+        val api = SegaApi(fetcher, disk = disk, now = { clock.nowMs })
+        val pending = async { api.cachedBoard(akina) }
+        runCurrent()
+        api.board(akina, refresh = true)
+        release.complete(Unit)
+        assertEquals(clock.nowMs, pending.await()?.savedAtMs)
+        assertTrue(assertNotNull(api.peekBoard(akina)).fresh)
+        api.board(akina)
+        assertEquals(1, fetcher.requests.size)
     }
 
     @Test

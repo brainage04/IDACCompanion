@@ -82,8 +82,13 @@ class AppController(
     init {
         options.catalogQuery?.let { catalogScreen.filter = CatalogFilter(text = it) }
         options.catalogSelect?.let { spec ->
-            val (kind, id) = spec.split(':', limit = 2).let { it[0] to it[1].toInt() }
-            catalogScreen.select(if (kind == "car") EntryKind.Car else EntryKind.Course, id)
+            val kind = when (spec.substringBefore(':')) {
+                "car" -> EntryKind.Car
+                "course" -> EntryKind.Course
+                else -> return@let
+            }
+            val id = spec.substringAfter(':', "").toIntOrNull() ?: return@let
+            catalogScreen.select(kind, id)
         }
         settings.start(options.language, options.zoom)
         rankings.start(options)

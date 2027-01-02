@@ -22,11 +22,27 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AndroidPhotoPickerTest {
+    @Test
+    fun closingPickerDismissesItsSingleChooserWindow() {
+        val owner = Robolectric.buildActivity(ComponentActivity::class.java).create()
+        val picker = AndroidPhotoPicker(owner.get())
+        owner.start().resume().visible()
+        picker.choose()
+        val dialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(dialog.isShowing)
+        picker.choose()
+        assertEquals(dialog, ShadowAlertDialog.getLatestAlertDialog())
+        picker.close()
+        assertFalse(dialog.isShowing)
+        owner.pause().stop().destroy()
+    }
+
     @Test
     fun abandonedCameraCapturesOlderThanADayAreRemoved() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).create().get()

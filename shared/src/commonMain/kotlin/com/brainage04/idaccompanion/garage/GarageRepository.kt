@@ -1,12 +1,13 @@
 package com.brainage04.idaccompanion.garage
 
 import com.brainage04.idaccompanion.platform.TextStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-/** The garage file exists but cannot be read. The file is left as it is. */
+/** The garage could not be read or replaced. The previous file is left as it is. */
 class GarageUnreadableException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
@@ -28,19 +29,29 @@ private val GarageJson = Json {
     encodeDefaults = true
 }
 
+// A second activity can open the same garage before the first one has finished saving.
+private val garageFileLock = Mutex()
+
 class FileGarageRepository(private val store: TextStore) : GarageRepository {
-    private val lock = Mutex()
+    override suspend fun load(): Garage = garageFileLock.withLock { read() }
 
-    override suspend fun load(): Garage = lock.withLock { read() }
-
-    override suspend fun update(change: (Garage) -> Garage): Garage = lock.withLock {
+    override suspend fun update(change: (Garage) -> Garage): Garage = garageFileLock.withLock {
         val updated = change(read())
-        store.write(GarageJson.encodeToString(Garage.serializer(), updated))
+        val text = GarageJson.encodeToString(Garage.serializer(), updated)
+        access("save") { store.write(text) }
         updated
     }
 
+    private inline fun <T> access(action: String, operation: () -> T): T = try {
+        operation()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        throw GarageUnreadableException("Could not $action the garage file: ${e.message}", e)
+    }
+
     private suspend fun read(): Garage {
-        val text = store.read() ?: return Garage()
+        val text = access("read") { store.read() } ?: return Garage()
         val garage = try {
             GarageJson.decodeFromString(Garage.serializer(), text)
         } catch (e: SerializationException) {

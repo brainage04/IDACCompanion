@@ -437,7 +437,7 @@ class ScanSheetTest {
             File(storeDir, "pending-photo/keep").writeText("block")
             val store = fileBlobStore(storeDir.path)
             assertTrue(runCatching { store.write("pending-photo", byteArrayOf(1, 2, 3), 0L) }.isFailure)
-            assertTrue(!File(storeDir, "pending-photo.tmp").exists())
+            assertEquals(listOf("pending-photo"), storeDir.list()!!.toList())
         } finally {
             storeDir.deleteRecursively()
         }

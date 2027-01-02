@@ -11,6 +11,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 
@@ -44,6 +46,7 @@ class SettingsController(private val scope: CoroutineScope, private val store: T
     /** What settings.json holds. A launch override changes [language] or [zoom] for the run but never these. */
     private var savedLanguage = DisplayLanguage.Both
     private var savedZoom = Zoom.DEFAULT
+    private val saves = Mutex()
 
     /** False until settings.json has been read, so the first frame is drawn at the saved zoom. */
     var loaded by mutableStateOf(false)
@@ -101,12 +104,15 @@ class SettingsController(private val scope: CoroutineScope, private val store: T
         problem = null
         val text = SegaJson.encodeToString(SettingsJson.serializer(), SettingsJson(savedLanguage, savedZoom))
         scope.launch {
-            try {
-                store.write(text)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                problem = "settings.json could not be saved (${e.message})."
+            saves.withLock {
+                try {
+                    store.write(text)
+                    problem = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    problem = "settings.json could not be saved (${e.message})."
+                }
             }
         }
     }
