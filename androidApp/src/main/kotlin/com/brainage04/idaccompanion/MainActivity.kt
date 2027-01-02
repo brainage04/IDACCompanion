@@ -67,8 +67,8 @@ class MainActivity : ComponentActivity() {
  * Start state from intent extras, for example `am start -n .../.MainActivity --es idac.tab Catalog --es idac.query ae86`.
  * Keys: idac.tab, idac.dark, idac.query, idac.select (`car:0`), idac.events, idac.course, idac.car, idac.class, idac.language (`Both`, `English` or `Japanese`).
  */
-private fun Intent.launchOptions() = LaunchOptions(
-    tab = getStringExtra("idac.tab")?.let { name -> Tab.entries.first { it.name.equals(name, ignoreCase = true) } },
+internal fun Intent.launchOptions() = LaunchOptions(
+    tab = getStringExtra("idac.tab")?.let { name -> Tab.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } },
     darkTheme = if (hasExtra("idac.dark")) getBooleanExtra("idac.dark", true) else null,
     catalogQuery = getStringExtra("idac.query"),
     catalogSelect = getStringExtra("idac.select"),
@@ -76,5 +76,5 @@ private fun Intent.launchOptions() = LaunchOptions(
     rankingsCourseId = if (hasExtra("idac.course")) getIntExtra("idac.course", 0) else null,
     rankingsCarId = if (hasExtra("idac.car")) getIntExtra("idac.car", 0) else null,
     rankingsClass = getStringExtra("idac.class"),
-    language = getStringExtra("idac.language")?.let { name -> DisplayLanguage.entries.first { it.name.equals(name, ignoreCase = true) } },
+    language = getStringExtra("idac.language")?.let { name -> DisplayLanguage.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } },
 )

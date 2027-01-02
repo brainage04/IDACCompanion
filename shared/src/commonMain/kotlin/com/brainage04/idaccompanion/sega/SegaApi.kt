@@ -213,6 +213,8 @@ class SegaApi(
         } catch (e: Exception) {
             null
         } ?: return null
+        // A forced refresh can publish a newer answer while this disk read is suspended.
+        peek<T>(file)?.let { return it }
         val age = now() - blob.savedAtMs
         if (age > MAX_STALE_MS) return null
         val value = try {

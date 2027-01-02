@@ -11,7 +11,12 @@ import com.brainage04.idaccompanion.garage.Garage
 import com.brainage04.idaccompanion.garage.GarageUnreadableException
 import com.brainage04.idaccompanion.garage.Profile
 import com.brainage04.idaccompanion.garage.UnlockCategory
+import com.brainage04.idaccompanion.platform.TextStore
+import com.brainage04.idaccompanion.platform.fileBlobStore
+import com.brainage04.idaccompanion.platform.fileTextStore
 import com.brainage04.idaccompanion.sega.SegaApi
+import java.io.IOException
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -19,6 +24,10 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 
@@ -87,6 +96,85 @@ class GarageTest {
         assertEquals(1, store.writes)
         assertEquals(saved, FileGarageRepository(store).load(), "a second repository over the same text reads the same garage")
         assertTrue(store.text!!.contains("\"format\": $GARAGE_FORMAT"))
+    }
+
+    @Test
+    fun `two activities updating the same garage keep both edits`() = runTest {
+        val memory = MemoryStore()
+        val release = CompletableDeferred<Unit>()
+        val store = object : TextStore by memory {
+            override suspend fun write(text: String) {
+                release.await()
+                memory.write(text)
+            }
+        }
+        launch { FileGarageRepository(store).update { it.withProfile(Profile("Player")) } }
+        runCurrent()
+        launch { FileGarageRepository(store).update { it.addCar(0, "DH", "Tofu", "") } }
+        runCurrent()
+        release.complete(Unit)
+        advanceUntilIdle()
+        val saved = FileGarageRepository(memory).load()
+        assertEquals("Player", saved.profile.playerName)
+        assertEquals("Tofu", saved.cars.single().nickname)
+    }
+
+    @Test
+    fun `a failed save leaves the previous profile visible and a reload restores editing`() = runTest {
+        val memory = MemoryStore()
+        FileGarageRepository(memory).update { it.withProfile(Profile("Player")) }
+        var full = true
+        val store = object : TextStore by memory {
+            override suspend fun write(text: String) {
+                if (full) throw IOException("disk full")
+                memory.write(text)
+            }
+        }
+        val controller = GarageController(this, FileGarageRepository(store), SegaApi(RecordedFetcher(emptyMap())))
+        controller.start()
+        advanceUntilIdle()
+        controller.setProfile(Profile("New"))
+        advanceUntilIdle()
+        assertTrue(controller.problem.orEmpty().contains("disk full"))
+        assertEquals("Player", controller.garage.profile.playerName)
+        assertEquals("Player", FileGarageRepository(memory).load().profile.playerName)
+        full = false
+        controller.reload()
+        advanceUntilIdle()
+        assertNull(controller.problem)
+        controller.setProfile(Profile("New"))
+        advanceUntilIdle()
+        assertEquals("New", FileGarageRepository(memory).load().profile.playerName)
+    }
+
+    @Test
+    fun `garage cancellation is not reported as a storage error`() = runTest {
+        val cancelled = object : TextStore by MemoryStore() {
+            override suspend fun read(): String? = throw CancellationException("closed")
+        }
+        assertFailsWith<CancellationException> { FileGarageRepository(cancelled).load() }
+    }
+
+    @Test
+    fun `atomic saves never borrow another file as scratch and unreadable paths are not empty garages`() = runTest {
+        val dir = Files.createTempDirectory("garage-io").toFile()
+        try {
+            val scratch = dir.resolve("garage.json.tmp").apply { writeText("other writer") }
+            val text = fileTextStore(dir.path, "garage.json")
+            text.write("first")
+            assertEquals("other writer", scratch.readText())
+            val blobs = fileBlobStore(dir.path)
+            blobs.write("garage.json", "second".encodeToByteArray(), 1L)
+            assertEquals("other writer", scratch.readText())
+            assertEquals("second", text.read())
+            val blocked = dir.resolve("blocked").apply { mkdir() }
+            val repository = FileGarageRepository(fileTextStore(dir.path, blocked.name))
+            assertFailsWith<GarageUnreadableException> { repository.load() }
+            assertFailsWith<IOException> { fileTextStore(dir.path, blocked.name).write("data") }
+            assertEquals(setOf("garage.json", "garage.json.tmp", "blocked"), dir.list()!!.toSet())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

@@ -38,20 +38,28 @@ actual fun platformFetcher(): Fetcher = object : Fetcher {
     }
 }
 
+// Use a sibling unique to this write: another controller may be publishing the same key.
+private inline fun File.replaceAtomically(write: (File) -> Unit) {
+    val parent = absoluteFile.parentFile
+    parent.mkdirs()
+    val temp = File.createTempFile(".idac-", ".tmp", parent)
+    try {
+        write(temp)
+        Files.move(temp.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+    } finally {
+        temp.delete()
+    }
+}
+
 actual fun fileTextStore(directory: String, fileName: String): TextStore = object : TextStore {
     private val file = File(directory, fileName)
 
     override suspend fun read(): String? = withContext(Dispatchers.IO) {
-        if (file.isFile) file.readText(Charsets.UTF_8) else null
+        if (Files.notExists(file.toPath())) null else file.readText(Charsets.UTF_8)
     }
 
     override suspend fun write(text: String) = withContext(Dispatchers.IO) {
-        val parent = File(directory).absoluteFile
-        parent.mkdirs()
-        val temp = File(parent, "${file.name}.tmp")
-        temp.writeText(text, Charsets.UTF_8)
-        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        Unit
+        file.replaceAtomically { it.writeText(text, Charsets.UTF_8) }
     }
 }
 
@@ -70,17 +78,10 @@ actual fun fileBlobStore(directory: String): BlobStore = object : BlobStore {
     }
 
     override suspend fun write(key: String, bytes: ByteArray, savedAtMs: Long) = withContext(Dispatchers.IO) {
-        val file = fileOf(key)
-        file.parentFile.mkdirs()
-        val temp = File(file.parentFile, "${file.name}.tmp")
-        try {
+        fileOf(key).replaceAtomically { temp ->
             temp.writeBytes(bytes)
             temp.setLastModified(savedAtMs)
-            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } finally {
-            if (temp.exists()) temp.delete()
         }
-        Unit
     }
 
     override suspend fun delete(key: String) = withContext(Dispatchers.IO) {

@@ -33,6 +33,7 @@ class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker 
     private val results = Channel<suspend () -> ByteArray>(Channel.BUFFERED)
     override val photos: Flow<suspend () -> ByteArray> = results.receiveAsFlow()
     private var pendingCapture = restoredCapture(activity.savedStateRegistry.consumeRestoredStateForKey(CAPTURE_KEY))
+    private var chooser: AlertDialog? = null
 
     init {
         cleanupCaptures(activity.cacheDir, pendingCapture)
@@ -52,8 +53,8 @@ class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker 
     }
 
     override fun choose() {
-        if (activity.isFinishing || activity.isDestroyed) return
-        AlertDialog.Builder(activity)
+        if (activity.isFinishing || activity.isDestroyed || chooser?.isShowing == true) return
+        chooser = AlertDialog.Builder(activity)
             .setTitle("Scan photo")
             .setItems(arrayOf("Choose photo", "Take photo")) { _, choice ->
                 when (choice) {
@@ -62,6 +63,7 @@ class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker 
                 }
             }
             .setNegativeButton("Cancel", null)
+            .setOnDismissListener { if (chooser === it) chooser = null }
             .show()
     }
 
@@ -79,6 +81,9 @@ class AndroidPhotoPicker(private val activity: ComponentActivity) : PhotoPicker 
     }
 
     fun close() {
+        chooser?.dismiss()
+        chooser = null
+        activity.savedStateRegistry.unregisterSavedStateProvider(CAPTURE_KEY)
         pendingCapture = closeCapture(pendingCapture, activity.isFinishing)
         results.close()
     }
